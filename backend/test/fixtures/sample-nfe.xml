@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<nfeProc xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00">
+  <NFe>
+    <infNFe Id="NFe35260812345678000199550010000001231000001234" versao="4.00">
+      <ide>
+        <cUF>35</cUF>
+        <natOp>VENDA</natOp>
+        <mod>55</mod>
+        <serie>1</serie>
+        <nNF>123</nNF>
+        <dhEmi>2026-08-20T10:00:00-03:00</dhEmi>
+        <tpNF>1</tpNF>
+      </ide>
+      <det nItem="1">
+        <prod>
+          <cProd>LEITE-01</cProd>
+          <xProd>Leite UHT integral</xProd>
+          <NCM>04012010</NCM>
+          <CFOP>5102</CFOP>
+        </prod>
+        <imposto>
+          <PIS><PISAliq><CST>01</CST></PISAliq></PIS>
+          <COFINS><COFINSAliq><CST>01</CST></COFINSAliq></COFINS>
+          <ICMS><ICMS00><CST>00</CST></ICMS00></ICMS>
+        </imposto>
+      </det>
+      <det nItem="2">
+        <prod>
+          <cProd>GATORADE-01</cProd>
+          <xProd>Gatorade sabor laranja 500 ml</xProd>
+          <NCM>2202990003</NCM>
+          <CFOP>5405</CFOP>
+        </prod>
+        <imposto>
+          <PIS><PISNT><CST>04</CST></PISNT></PIS>
+          <COFINS><COFINSNT><CST>04</CST></COFINSNT></COFINS>
+          <ICMS><ICMS60><CST>60</CST></ICMS60></ICMS>
+        </imposto>
+      </det>
+    </infNFe>
+  </NFe>
+</nfeProc>

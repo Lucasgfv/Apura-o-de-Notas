@@ -1,0 +1,233 @@
+[
+  {
+    "contribution": "COFINS",
+    "code": "01",
+    "description": "Operação Tributável com Alíquota Básica",
+    "validFrom": "2006-01-01",
+    "validTo": null
+  },
+  {
+    "contribution": "COFINS",
+    "code": "02",
+    "description": "Operação Tributável com Alíquota Diferenciada",
+    "validFrom": "2006-01-01",
+    "validTo": null
+  },
+  {
+    "contribution": "COFINS",
+    "code": "03",
+    "description": "Operação Tributável com Alíquota por Unidade de Medida de Produto",
+    "validFrom": "2006-01-01",
+    "validTo": null
+  },
+  {
+    "contribution": "COFINS",
+    "code": "04",
+    "description": "Operação Tributável Monofásica - Revenda a Alíquota Zero",
+    "validFrom": "2006-01-01",
+    "validTo": null
+  },
+  {
+    "contribution": "COFINS",
+    "code": "05",
+    "description": "Operação Tributável por Substituição Tributária",
+    "validFrom": "2006-01-01",
+    "validTo": null
+  },
+  {
+    "contribution": "COFINS",
+    "code": "06",
+    "description": "Operação Tributável a Alíquota Zero",
+    "validFrom": "2006-01-01",
+    "validTo": null
+  },
+  {
+    "contribution": "COFINS",
+    "code": "07",
+    "description": "Operação Isenta da Contribuição",
+    "validFrom": "2006-01-01",
+    "validTo": null
+  },
+  {
+    "contribution": "COFINS",
+    "code": "08",
+    "description": "Operação sem Incidência da Contribuição",
+    "validFrom": "2006-01-01",
+    "validTo": null
+  },
+  {
+    "contribution": "COFINS",
+    "code": "09",
+    "description": "Operação com Suspensão da Contribuição",
+    "validFrom": "2006-01-01",
+    "validTo": null
+  },
+  {
+    "contribution": "COFINS",
+    "code": "49",
+    "description": "Outras Operações de Saída",
+    "validFrom": "2006-01-01",
+    "validTo": null
+  },
+  {
+    "contribution": "COFINS",
+    "code": "50",
+    "description": "Operação com Direito a Crédito - Vinculada Exclusivamente a Receita Tributada no Mercado Interno",
+    "validFrom": "2006-01-01",
+    "validTo": null
+  },
+  {
+    "contribution": "COFINS",
+    "code": "51",
+    "description": "Operação com Direito a Crédito - Vinculada Exclusivamente a Receita Não-Tributada no Mercado Interno",
+    "validFrom": "2006-01-01",
+    "validTo": null
+  },
+  {
+    "contribution": "COFINS",
+    "code": "52",
+    "description": "Operação com Direito a Crédito - Vinculada Exclusivamente a Receita de Exportação",
+    "validFrom": "2006-01-01",
+    "validTo": null
+  },
+  {
+    "contribution": "COFINS",
+    "code": "53",
+    "description": "Operação com Direito a Crédito - Vinculada a Receitas Tributadas e Não-Tributadas no Mercado Interno",
+    "validFrom": "2006-01-01",
+    "validTo": null
+  },
+  {
+    "contribution": "COFINS",
+    "code": "54",
+    "description": "Operação com Direito a Crédito - Vinculada a Receitas Tributadas no Mercado Interno e de Exportação",
+    "validFrom": "2006-01-01",
+    "validTo": null
+  },
+  {
+    "contribution": "COFINS",
+    "code": "55",
+    "description": "Operação com Direito a Crédito - Vinculada a Receitas Não Tributadas no Mercado Interno e de Exportação",
+    "validFrom": "2006-01-01",
+    "validTo": null
+  },
+  {
+    "contribution": "COFINS",
+    "code": "56",
+    "description": "Operação com Direito a Crédito - Vinculada a Receitas Tributadas e Não-Tributadas no Mercado Interno e de Exportação",
+    "validFrom": "2006-01-01",
+    "validTo": null
+  },
+  {
+    "contribution": "COFINS",
+    "code": "60",
+    "description": "Crédito Presumido - Operação de Aquisição Vinculada Exclusivamente a Receita Tributada no Mercado Interno",
+    "validFrom": "2006-01-01",
+    "validTo": null
+  },
+  {
+    "contribution": "COFINS",
+    "code": "61",
+    "description": "Crédito Presumido - Operação de Aquisição Vinculada Exclusivamente a Receita Não-Tributada no Mercado Interno",
+    "validFrom": "2006-01-01",
+    "validTo": null
+  },
+  {
+    "contribution": "COFINS",
+    "code": "62",
+    "description": "Crédito Presumido - Operação de Aquisição Vinculada Exclusivamente a Receita de Exportação",
+    "validFrom": "2006-01-01",
+    "validTo": null
+  },
+  {
+    "contribution": "COFINS",
+    "code": "63",
+    "description": "Crédito Presumido - Operação de Aquisição Vinculada a Receitas Tributadas e Não-Tributadas no Mercado Interno",
+    "validFrom": "2006-01-01",
+    "validTo": null
+  },
+  {
+    "contribution": "COFINS",
+    "code": "64",
+    "description": "Crédito Presumido - Operação de Aquisição Vinculada a Receitas Tributadas no Mercado Interno e de Exportação",
+    "validFrom": "2006-01-01",
+    "validTo": null
+  },
+  {
+    "contribution": "COFINS",
+    "code": "65",
+    "description": "Crédito Presumido - Operação de Aquisição Vinculada a Receitas Não-Tributadas no Mercado Interno e de Exportação",
+    "validFrom": "2006-01-01",
+    "validTo": null
+  },
+  {
+    "contribution": "COFINS",
+    "code": "66",
+    "description": "Crédito Presumido - Operação de Aquisição Vinculada a Receitas Tributadas e Não-Tributadas no Mercado Interno e de Exportação",
+    "validFrom": "2006-01-01",
+    "validTo": null
+  },
+  {
+    "contribution": "COFINS",
+    "code": "67",
+    "description": "Crédito Presumido - Outras Operações",
+    "validFrom": "2006-01-01",
+    "validTo": null
+  },
+  {
+    "contribution": "COFINS",
+    "code": "70",
+    "description": "Operação de Aquisição sem Direito a Crédito",
+    "validFrom": "2006-01-01",
+    "validTo": null
+  },
+  {
+    "contribution": "COFINS",
+    "code": "71",
+    "description": "Operação de Aquisição com Isenção",
+    "validFrom": "2006-01-01",
+    "validTo": null
+  },
+  {
+    "contribution": "COFINS",
+    "code": "72",
+    "description": "Operação de Aquisição com Suspensão",
+    "validFrom": "2006-01-01",
+    "validTo": null
+  },
+  {
+    "contribution": "COFINS",
+    "code": "73",
+    "description": "Operação de Aquisição a Alíquota Zero",
+    "validFrom": "2006-01-01",
+    "validTo": null
+  },
+  {
+    "contribution": "COFINS",
+    "code": "74",
+    "description": "Operação de Aquisição sem Incidência da Contribuição",
+    "validFrom": "2006-01-01",
+    "validTo": null
+  },
+  {
+    "contribution": "COFINS",
+    "code": "75",
+    "description": "Operação de Aquisição por Substituição Tributária",
+    "validFrom": "2006-01-01",
+    "validTo": null
+  },
+  {
+    "contribution": "COFINS",
+    "code": "98",
+    "description": "Outras Operações de Entrada",
+    "validFrom": "2006-01-01",
+    "validTo": null
+  },
+  {
+    "contribution": "COFINS",
+    "code": "99",
+    "description": "Outras Operações",
+    "validFrom": "2006-01-01",
+    "validTo": null
+  }
+]

@@ -1,0 +1,210 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum TaxRegime {
+  SIMPLES_NACIONAL
+  LUCRO_PRESUMIDO
+  LUCRO_REAL
+}
+
+enum PisCofinsRegime {
+  CUMULATIVE
+  NON_CUMULATIVE
+  MIXED
+}
+
+enum OperationType {
+  ENTRY
+  EXIT
+}
+
+enum ContributionType {
+  PIS
+  COFINS
+}
+
+enum ImportStatus {
+  PROCESSING
+  COMPLETED
+  PARTIAL
+  FAILED
+}
+
+enum ItemStatus {
+  CORRECT
+  DIVERGENT
+  INVALID_NCM
+  REVIEW
+  MANUAL_ADJUSTED
+  REJECTED
+}
+
+enum SuggestionSource {
+  OFFICIAL
+  HISTORY_EXACT
+  HISTORY_FUZZY
+  AI
+  MANUAL
+  UNRESOLVED
+}
+
+enum DecisionType {
+  CONFIRM
+  REJECT
+  EDIT
+}
+
+model Client {
+  id               String            @id @default(uuid()) @db.Uuid
+  cnpj             String            @unique
+  legalName        String
+  taxRegime        TaxRegime
+  pisCofinsRegime  PisCofinsRegime
+  primaryState     String?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  productMemories  ProductMemory[]
+  imports          NfeImport[]
+}
+
+model NcmReference {
+  code             String   @id @db.VarChar(8)
+  formattedCode    String   @db.VarChar(10)
+  description      String
+  fullDescription  String
+  normalizedDescription String
+  validFrom        DateTime @db.Date
+  validTo          DateTime @db.Date
+  legalActType     String
+  legalActNumber   String
+  legalActYear     Int?
+  sourceVersion    String
+  createdAt        DateTime @default(now())
+
+  @@index([formattedCode])
+  @@index([normalizedDescription])
+  @@index([validFrom, validTo])
+}
+
+model CstReference {
+  id            String           @id @default(uuid()) @db.Uuid
+  contribution  ContributionType
+  code          String           @db.VarChar(2)
+  description   String
+  validFrom     DateTime?        @db.Date
+  validTo       DateTime?        @db.Date
+  createdAt     DateTime         @default(now())
+
+  @@unique([contribution, code])
+}
+
+model ProductMemory {
+  id                    String           @id @default(uuid()) @db.Uuid
+  clientId              String?          @db.Uuid
+  client                Client?          @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  normalizedDescription String
+  standardNcm           String           @db.VarChar(8)
+  standardPisCst        String           @db.VarChar(2)
+  standardCofinsCst     String           @db.VarChar(2)
+  hasSt                 Boolean          @default(false)
+  stState               String?
+  source                SuggestionSource @default(MANUAL)
+  status                String           @default("VALIDATED")
+  confidence            Float            @default(1)
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
+
+  @@unique([clientId, normalizedDescription])
+  @@index([normalizedDescription])
+  @@index([standardNcm])
+}
+
+model NfeImport {
+  id             String         @id @default(uuid()) @db.Uuid
+  clientId       String         @db.Uuid
+  client         Client         @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  fileName       String
+  sha256         String         @db.VarChar(64)
+  nfeKey         String?
+  issueDate      DateTime?      @db.Date
+  operationType  OperationType
+  status         ImportStatus   @default(PROCESSING)
+  itemCount      Int            @default(0)
+  errorMessage   String?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  items          AssessmentItem[]
+
+  @@index([clientId, createdAt])
+  @@index([sha256])
+  @@index([nfeKey])
+}
+
+model AssessmentItem {
+  id                 String           @id @default(uuid()) @db.Uuid
+  importId           String           @db.Uuid
+  import             NfeImport        @relation(fields: [importId], references: [id], onDelete: Cascade)
+  itemNumber         Int
+  productCode        String
+  productDescription String
+  normalizedDescription String
+  cfop               String?
+  cest               String?
+  ncmXml             String
+  pisCstXml          String?
+  cofinsCstXml       String?
+  icmsCstXml         String?
+  suggestedNcm       String?
+  suggestedPisCst    String?
+  suggestedCofinsCst String?
+  suggestedHasSt     Boolean?
+  status             ItemStatus
+  source             SuggestionSource
+  confidence         Float?
+  divergenceReason   String?
+  evidence           Json?
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+  decisions          UserDecision[]
+  aiAudits           AiAudit[]
+
+  @@unique([importId, itemNumber])
+  @@index([normalizedDescription])
+  @@index([ncmXml])
+  @@index([status])
+}
+
+model UserDecision {
+  id          String       @id @default(uuid()) @db.Uuid
+  itemId      String       @db.Uuid
+  item        AssessmentItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  decision    DecisionType
+  actor       String       @default("Usuário local")
+  beforeData  Json
+  afterData   Json?
+  note        String?
+  createdAt   DateTime     @default(now())
+
+  @@index([itemId, createdAt])
+}
+
+model AiAudit {
+  id             String         @id @default(uuid()) @db.Uuid
+  itemId         String         @db.Uuid
+  item           AssessmentItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  model          String
+  promptVersion  String
+  responseId     String?
+  inputTokens    Int?
+  outputTokens   Int?
+  rawOutput      Json?
+  createdAt      DateTime       @default(now())
+
+  @@index([itemId, createdAt])
+}

@@ -1,0 +1,23 @@
+{
+  "generatedAt": "2026-08-21T01:33:35.143Z",
+  "ncmVersion": "2026-08-07",
+  "sources": [
+    {
+      "file": "Tabela_NCM_Vigente_20260807.xlsx",
+      "sha256": "01b260b8e919a0b56303abd540a7a3c1a71cb21184485090c7a44beec6d8fef5"
+    },
+    {
+      "file": "tb194.txt",
+      "sha256": "0fca102a748114982de203a1373f0b33c67c1016a2b86df653a92c684f1a9059"
+    },
+    {
+      "file": "tb195.txt",
+      "sha256": "451b68670c4bd95e4acb782bda4f36eb7ad5469466fb20acf26716d99a4d7918"
+    }
+  ],
+  "counts": {
+    "ncm": 10515,
+    "cstPis": 33,
+    "cstCofins": 33
+  }
+}
