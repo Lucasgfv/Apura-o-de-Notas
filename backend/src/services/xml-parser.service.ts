@@ -1,4 +1,4 @@
-import { OperationType } from "@prisma/client";
+import { IcmsTaxCodeType, OperationType } from "@prisma/client";
 import { XMLParser } from "fast-xml-parser";
 import type { NfeParty, ParsedNfe, ParsedNfeItem } from "../types/analysis.js";
 import { normalizeCnpj } from "./normalization.service.js";
@@ -18,10 +18,25 @@ const firstObjectValue = (value: unknown): Record<string, unknown> | null => {
   return group ? group as Record<string, unknown> : null;
 };
 
+const firstNamedObject = (value: unknown): { name: string; group: Record<string, unknown> } | null => {
+  if (!value || typeof value !== "object") return null;
+  for (const [name, entry] of Object.entries(value as Record<string, unknown>)) {
+    if (entry && typeof entry === "object") return { name, group: entry as Record<string, unknown> };
+  }
+  return null;
+};
+
 const textValue = (value: unknown): string | null => {
   if (value === undefined || value === null) return null;
   const text = String(value).trim();
   return text || null;
+};
+
+const numberValue = (value: unknown): number | null => {
+  const text = textValue(value);
+  if (!text) return null;
+  const parsed = Number(text.replace(",", "."));
+  return Number.isFinite(parsed) ? parsed : null;
 };
 
 const decodeXml = (buffer: Buffer): string => {
@@ -40,6 +55,7 @@ const parseParty = (value: unknown, addressKey: "enderEmit" | "enderDest"): NfeP
     cnpj: rawCnpj ? normalizeCnpj(rawCnpj) : null,
     legalName: textValue(party.xNome),
     state: textValue(address.UF),
+    stateRegistration: textValue(party.IE),
   };
 };
 
@@ -65,7 +81,14 @@ export const parseNfeXml = (buffer: Buffer): ParsedNfe => {
     const tax = (detail.imposto ?? {}) as Record<string, unknown>;
     const pisGroup = firstObjectValue(tax.PIS);
     const cofinsGroup = firstObjectValue(tax.COFINS);
-    const icmsGroup = firstObjectValue(tax.ICMS);
+    const namedIcmsGroup = firstNamedObject(tax.ICMS);
+    const icmsGroup = namedIcmsGroup?.group ?? null;
+    const icmsTaxCode = textValue(icmsGroup?.CSOSN ?? icmsGroup?.CST);
+    const icmsTaxCodeType = textValue(icmsGroup?.CSOSN) || namedIcmsGroup?.name.startsWith("ICMSSN")
+      ? IcmsTaxCodeType.CSOSN
+      : textValue(icmsGroup?.CST)
+        ? IcmsTaxCodeType.CST
+        : IcmsTaxCodeType.UNKNOWN;
 
     return {
       itemNumber: Number(detail["@_nItem"]) || index + 1,
@@ -76,7 +99,14 @@ export const parseNfeXml = (buffer: Buffer): ParsedNfe => {
       cest: textValue(product.CEST),
       pisCst: textValue(pisGroup?.CST),
       cofinsCst: textValue(cofinsGroup?.CST),
-      icmsCst: textValue(icmsGroup?.CST ?? icmsGroup?.CSOSN),
+      icmsCst: icmsTaxCode,
+      icmsOrigin: textValue(icmsGroup?.orig),
+      icmsTaxCode,
+      icmsTaxCodeType,
+      icmsStBase: numberValue(icmsGroup?.vBCST),
+      icmsStAmount: numberValue(icmsGroup?.vICMSST),
+      icmsStRetainedBase: numberValue(icmsGroup?.vBCSTRet),
+      icmsStRetainedAmount: numberValue(icmsGroup?.vICMSSTRet),
     };
   });
 
@@ -96,6 +126,11 @@ export const parseNfeXml = (buffer: Buffer): ParsedNfe => {
       ? rawCompetence
       : null,
     declaredOperationType: textValue(ide.tpNF) === "0" ? OperationType.ENTRY : OperationType.EXIT,
+    destinationIndicator: textValue(ide.idDest),
+    invoicePurpose: textValue(ide.finNFe),
+    finalConsumer: textValue(ide.indFinal) === null ? null : textValue(ide.indFinal) === "1",
+    recipientIeIndicator: textValue((info.dest as Record<string, unknown> | undefined)?.indIEDest),
+    issuerCrt: textValue((info.emit as Record<string, unknown> | undefined)?.CRT),
     issuer,
     recipient,
     items,

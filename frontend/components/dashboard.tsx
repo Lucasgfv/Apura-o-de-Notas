@@ -3,9 +3,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Building2, CheckCheck } from "lucide-react";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
-import { decideItem, getClients, getSession, getSessions, uploadSessionXmlFiles } from "@/lib/api";
+import { decideItem, decideItemCfop, getClients, getSession, getSessions, uploadSessionXmlFiles } from "@/lib/api";
 import { digitsOnly, formatNcm } from "@/lib/format";
-import type { AppView, BatchImportResult, DecisionRequest, ItemStatus, OperationType } from "@/lib/types";
+import type { AppView, BatchImportResult, CfopCheckStatus, CfopDecisionRequest, DecisionRequest, ItemStatus, OperationType, ProductDestination } from "@/lib/types";
 import { AppShell } from "./app-shell";
 import { BatchResult } from "./batch-result";
 import { EvidencePanel } from "./evidence-panel";
@@ -33,6 +33,8 @@ export function Dashboard() {
   const [search, setSearch] = useState("");
   const deferredSearch = useDeferredValue(search);
   const [status, setStatus] = useState<"ALL" | ItemStatus>("ALL");
+  const [cfopStatus, setCfopStatus] = useState<"ALL" | CfopCheckStatus>("ALL");
+  const [bulkDestination, setBulkDestination] = useState<ProductDestination | "">("");
   const [checked, setChecked] = useState<Set<string>>(() => new Set());
   const [message, setMessage] = useState("");
   const [batchResult, setBatchResult] = useState<BatchImportResult | null>(null);
@@ -62,13 +64,24 @@ export function Dashboard() {
     },
     onSuccess: async (result) => {
       setBatchResult(result);
-      setSelectedId(result.processed.find((item) => item.status !== "CORRECT")?.id ?? result.processed[0]?.id ?? selectedId);
-      if (result.processed[0]) setOperation(result.processed[0].operationType);
+      const changed = [...result.processed, ...result.enriched];
+      setSelectedId(changed.find((item) => item.status !== "CORRECT" || item.cfopStatus !== "CORRETO")?.id ?? changed[0]?.id ?? selectedId);
+      if (changed[0]) setOperation(changed[0].operationType);
       setChecked(new Set());
-      setMessage(`${result.summary.processedItems} item(ns) acrescentados à sessão.`);
+      setMessage(`${result.summary.processedItems} item(ns) acrescentados e ${result.summary.enrichedFiles} NF-e(s) enriquecida(s).`);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["session", activeSessionId] }),
         queryClient.invalidateQueries({ queryKey: ["sessions"] }),
+      ]);
+    },
+  });
+
+  const cfopDecisionMutation = useMutation({
+    mutationFn: ({ id, request }: { id: string; request: CfopDecisionRequest }) => decideItemCfop(id, request),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["session", activeSessionId] }),
+        queryClient.invalidateQueries({ queryKey: ["memory"] }),
       ]);
     },
   });
@@ -89,12 +102,15 @@ export function Dashboard() {
     return items.filter((item) => {
       if (item.operationType !== operation) return false;
       if (status !== "ALL" && item.status !== status) return false;
+      if (cfopStatus !== "ALL" && item.cfopStatus !== cfopStatus) return false;
       if (!query) return true;
       return item.productDescription.toLocaleUpperCase("pt-BR").includes(query)
         || digitsOnly(item.ncmXml).includes(digits)
-        || digitsOnly(item.suggestedNcm ?? "").includes(digits);
+        || digitsOnly(item.suggestedNcm ?? "").includes(digits)
+        || digitsOnly(item.cfopXml ?? "").includes(digits)
+        || digitsOnly(item.suggestedBookkeepingCfop ?? "").includes(digits);
     });
-  }, [deferredSearch, items, operation, status]);
+  }, [cfopStatus, deferredSearch, items, operation, status]);
 
   const safeForBulk = visibleItems.filter((item) => checked.has(item.id) && (item.source === "HISTORY_EXACT" || item.source === "HISTORY_FUZZY"));
 
@@ -111,9 +127,37 @@ export function Dashboard() {
     }
   };
 
+  const applyCfopDecision = async (id: string, request: CfopDecisionRequest) => {
+    try {
+      await cfopDecisionMutation.mutateAsync({ id, request });
+      setMessage(request.action === "CONFIRM_SUGGESTION"
+        ? "Sugestão de CFOP de escrituração confirmada e auditada."
+        : request.action === "EDIT"
+          ? "CFOP de escrituração ajustado manualmente e auditado."
+          : "Contexto e justificativa de CFOP registrados para esta empresa.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Não foi possível registrar a decisão de CFOP.");
+    }
+  };
+
   const approveBulk = async () => {
     for (const item of safeForBulk) await applyDecision(item.id, { decision: "CONFIRM" });
     setChecked(new Set());
+  };
+
+  const assignDestinationBulk = async () => {
+    if (!bulkDestination) return;
+    const selected = visibleItems.filter((item) => checked.has(item.id));
+    for (const item of selected) {
+      await applyCfopDecision(item.id, {
+        action: "KEEP_INFORMED",
+        destination: bulkDestination,
+        ownership: item.ownership,
+        note: "Destinação atribuída em lote; a confirmação individual do CFOP permanece pendente.",
+      });
+    }
+    setChecked(new Set());
+    setBulkDestination("");
   };
 
   const toggleAll = () => {
@@ -123,9 +167,9 @@ export function Dashboard() {
   };
 
   const exportCsv = () => {
-    const header = ["Produto", "NCM XML", "NCM sugerido", "PIS XML", "PIS sugerido", "COFINS XML", "COFINS sugerido", "Status"];
+    const header = ["Produto", "NCM XML", "NCM sugerido", "CFOP XML", "CFOP escrituração", "Situação CFOP", "PIS XML", "PIS sugerido", "COFINS XML", "COFINS sugerido", "Status"];
     const rows = visibleItems.map((item) => [
-      item.productDescription, formatNcm(item.ncmXml), formatNcm(item.suggestedNcm), item.pisCstXml,
+      item.productDescription, formatNcm(item.ncmXml), formatNcm(item.suggestedNcm), item.cfopXml, item.suggestedBookkeepingCfop, item.cfopStatus, item.pisCstXml,
       item.suggestedPisCst, item.cofinsCstXml, item.suggestedCofinsCst, item.status,
     ]);
     const csv = [header, ...rows].map((row) => row.map(csvCell).join(";")).join("\r\n");
@@ -184,7 +228,7 @@ export function Dashboard() {
         : activeView === "REFERENCES"
           ? <ReferencesView />
           : activeView === "SETTINGS"
-            ? <SettingsView />
+            ? <SettingsView clients={clientsQuery.data ?? []} initialClientId={currentSession?.clientId ?? null} />
             : <HelpView />;
     return (
       <AppShell sessionControl={sessionControl} title={viewTitle[activeView]} activeView={activeView} onNewAnalysis={startNewSession} onNavigate={setActiveView} aside={null}>
@@ -220,9 +264,10 @@ export function Dashboard() {
       aside={(
         <EvidencePanel
           item={selectedItem}
-          busy={decisionMutation.isPending}
+          busy={decisionMutation.isPending || cfopDecisionMutation.isPending}
           onClose={() => setSelectedId(null)}
           onDecision={(request) => selectedItem ? void applyDecision(selectedItem.id, request) : undefined}
+          onCfopDecision={(request) => selectedItem ? void applyCfopDecision(selectedItem.id, request) : undefined}
         />
       )}
     >
@@ -244,6 +289,8 @@ export function Dashboard() {
             onSearchChange={setSearch}
             status={status}
             onStatusChange={setStatus}
+            cfopStatus={cfopStatus}
+            onCfopStatusChange={setCfopStatus}
             onExport={exportCsv}
           />
 
@@ -251,6 +298,14 @@ export function Dashboard() {
             <div className="bulk-bar">
               <span>{safeForBulk.length} itens idênticos ao histórico selecionados</span>
               <button type="button" onClick={() => void approveBulk()}><CheckCheck size={18} />Aprovar histórico</button>
+            </div>
+          ) : null}
+
+          {checked.size ? (
+            <div className="bulk-bar cfop-bulk-bar">
+              <span>{checked.size} item(ns) selecionado(s) · atribuir destinação sem confirmar o CFOP</span>
+              <select aria-label="Destinação em lote" value={bulkDestination} onChange={(event) => setBulkDestination(event.target.value as ProductDestination | "")}><option value="">Escolha a destinação</option><option value="RESALE">Revenda</option><option value="INDUSTRIALIZATION">Industrialização</option><option value="USE_CONSUMPTION">Uso ou consumo</option><option value="FIXED_ASSET">Ativo imobilizado</option><option value="OTHER">Outro</option></select>
+              <button type="button" disabled={!bulkDestination || cfopDecisionMutation.isPending} onClick={() => void assignDestinationBulk()}>Aplicar contexto</button>
             </div>
           ) : null}
 
@@ -273,9 +328,10 @@ export function Dashboard() {
               <MobileReconciliationList
                 items={visibleItems}
                 selectedId={selectedId}
-                busy={decisionMutation.isPending}
+                busy={decisionMutation.isPending || cfopDecisionMutation.isPending}
                 onSelect={(id) => setSelectedId(id || null)}
                 onDecision={(id, request) => void applyDecision(id, request)}
+                onCfopDecision={(id, request) => void applyCfopDecision(id, request)}
               />
             </>
           ) : (

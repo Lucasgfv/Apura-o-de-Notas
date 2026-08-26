@@ -61,6 +61,39 @@ enum DecisionType {
   EDIT
 }
 
+enum CfopCheckStatus {
+  CORRETO
+  ALERTA
+  DIVERGENTE
+  CONTEXTO_PENDENTE
+}
+
+enum IcmsTaxCodeType {
+  CST
+  CSOSN
+  UNKNOWN
+}
+
+enum ProductDestination {
+  RESALE
+  INDUSTRIALIZATION
+  USE_CONSUMPTION
+  FIXED_ASSET
+  OTHER
+}
+
+enum ProductOwnership {
+  OWN_PRODUCTION
+  THIRD_PARTY
+  UNKNOWN
+}
+
+enum CfopDecisionAction {
+  CONFIRM_SUGGESTION
+  KEEP_INFORMED
+  EDIT
+}
+
 model Client {
   id               String            @id @default(uuid()) @db.Uuid
   cnpj             String            @unique
@@ -71,8 +104,24 @@ model Client {
   createdAt        DateTime          @default(now())
   updatedAt        DateTime          @updatedAt
   productMemories  ProductMemory[]
+  productContexts  ProductContextMemory[]
+  activities       ClientActivity[]
   sessions         AssessmentSession[]
   imports          NfeImport[]
+}
+
+model ClientActivity {
+  id          String   @id @default(uuid()) @db.Uuid
+  clientId    String   @db.Uuid
+  client      Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  cnae        String   @db.VarChar(7)
+  description String?
+  isPrimary   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([clientId, cnae])
+  @@index([clientId, isPrimary])
 }
 
 model AssessmentSession {
@@ -119,6 +168,50 @@ model CstReference {
   @@unique([contribution, code])
 }
 
+model CfopReference {
+  id               String   @id @default(uuid()) @db.Uuid
+  code             String   @db.VarChar(4)
+  description      String
+  direction        String   @db.VarChar(8)
+  geographicScope  String   @db.VarChar(16)
+  validFrom        DateTime @db.Date
+  validTo          DateTime? @db.Date
+  indNfe           Boolean  @default(true)
+  indDevol         Boolean  @default(false)
+  indRetor         Boolean  @default(false)
+  indAnula         Boolean  @default(false)
+  indRemes         Boolean  @default(false)
+  indComb          Int      @default(0)
+  indExcIbsCbs     Boolean  @default(false)
+  sourceVersion    String
+  sourceUrl        String
+  sourceSha256     String   @db.VarChar(64)
+  createdAt        DateTime @default(now())
+
+  @@unique([code, validFrom])
+  @@index([code, validFrom, validTo])
+}
+
+model MgStReference {
+  id             String   @id @default(uuid()) @db.Uuid
+  cest           String   @db.VarChar(7)
+  ncmPattern     String   @db.VarChar(8)
+  description    String
+  segment        String
+  scopeCode      String   @db.VarChar(8)
+  originStates   String[]
+  validFrom      DateTime @db.Date
+  validTo        DateTime? @db.Date
+  sourceVersion  String
+  sourceUrl      String
+  sourceSha256   String   @db.VarChar(64)
+  createdAt      DateTime @default(now())
+
+  @@unique([cest, ncmPattern, validFrom])
+  @@index([cest, validFrom, validTo])
+  @@index([ncmPattern, validFrom, validTo])
+}
+
 model ProductMemory {
   id                    String           @id @default(uuid()) @db.Uuid
   clientId              String?          @db.Uuid
@@ -140,6 +233,20 @@ model ProductMemory {
   @@index([standardNcm])
 }
 
+model ProductContextMemory {
+  id                    String              @id @default(uuid()) @db.Uuid
+  clientId              String              @db.Uuid
+  client                Client              @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  normalizedDescription String
+  destination           ProductDestination?
+  ownership             ProductOwnership    @default(UNKNOWN)
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+
+  @@unique([clientId, normalizedDescription])
+  @@index([clientId, updatedAt])
+}
+
 model NfeImport {
   id             String         @id @default(uuid()) @db.Uuid
   sessionId      String         @db.Uuid
@@ -151,6 +258,15 @@ model NfeImport {
   nfeKey         String?        @db.VarChar(44)
   issuerCnpj     String?        @db.VarChar(14)
   recipientCnpj  String?        @db.VarChar(14)
+  issuerState    String?        @db.VarChar(2)
+  recipientState String?        @db.VarChar(2)
+  issuerIe       String?
+  recipientIe    String?
+  issuerCrt      String?        @db.VarChar(1)
+  destinationIndicator String?  @db.VarChar(1)
+  invoicePurpose String?        @db.VarChar(1)
+  finalConsumer  Boolean?
+  recipientIeIndicator String?  @db.VarChar(1)
   issueDate      DateTime?      @db.Date
   operationType  OperationType
   status         ImportStatus   @default(PROCESSING)
@@ -180,6 +296,13 @@ model AssessmentItem {
   pisCstXml          String?
   cofinsCstXml       String?
   icmsCstXml         String?
+  icmsOrigin         String?          @db.VarChar(1)
+  icmsTaxCode        String?          @db.VarChar(3)
+  icmsTaxCodeType    IcmsTaxCodeType  @default(UNKNOWN)
+  icmsStBase         Decimal?         @db.Decimal(15, 2)
+  icmsStAmount       Decimal?         @db.Decimal(15, 2)
+  icmsStRetainedBase Decimal?         @db.Decimal(15, 2)
+  icmsStRetainedAmount Decimal?       @db.Decimal(15, 2)
   suggestedNcm       String?
   suggestedPisCst    String?
   suggestedCofinsCst String?
@@ -189,15 +312,37 @@ model AssessmentItem {
   confidence         Float?
   divergenceReason   String?
   evidence           Json?
+  suggestedBookkeepingCfop String?          @db.VarChar(4)
+  cfopStatus         CfopCheckStatus        @default(CONTEXTO_PENDENTE)
+  destination        ProductDestination?
+  ownership          ProductOwnership       @default(UNKNOWN)
+  cfopIssues         Json?
+  cfopUpdatedAt      DateTime?
   createdAt          DateTime         @default(now())
   updatedAt          DateTime         @updatedAt
   decisions          UserDecision[]
   aiAudits           AiAudit[]
+  cfopDecisions      CfopDecision[]
 
   @@unique([importId, itemNumber])
   @@index([normalizedDescription])
   @@index([ncmXml])
   @@index([status])
+  @@index([cfopStatus])
+}
+
+model CfopDecision {
+  id          String             @id @default(uuid()) @db.Uuid
+  itemId      String             @db.Uuid
+  item        AssessmentItem     @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  action      CfopDecisionAction
+  actor       String             @default("Usuário local")
+  beforeData  Json
+  afterData   Json?
+  note        String?
+  createdAt   DateTime           @default(now())
+
+  @@index([itemId, createdAt])
 }
 
 model UserDecision {

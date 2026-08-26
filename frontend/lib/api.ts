@@ -5,6 +5,9 @@ import type {
   Client,
   ClientDetection,
   DecisionRequest,
+  CfopDecisionRequest,
+  CfopReference,
+  ClientActivity,
   FiscalMemory,
   NcmReference,
   ReferenceSummary,
@@ -68,6 +71,13 @@ export const decideItem = async (itemId: string, input: DecisionRequest) =>
     body: JSON.stringify(input),
   });
 
+export const decideItemCfop = async (itemId: string, input: CfopDecisionRequest) =>
+  jsonRequest(`/api/items/${itemId}/cfop-decision`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+
 export const getFiscalMemory = (clientId: string): Promise<FiscalMemory[]> =>
   jsonRequest(`/api/clients/${clientId}/memory`);
 
@@ -75,5 +85,18 @@ export const getReferenceSummary = (): Promise<ReferenceSummary> => jsonRequest(
 
 export const findNcmReference = (code: string): Promise<{ reference: NcmReference | null }> =>
   jsonRequest(`/api/references/ncm?code=${encodeURIComponent(code)}`);
+
+export const findCfopReference = (code: string): Promise<{ reference: CfopReference | null; structurallyValid: boolean; semanticCoverage: boolean }> =>
+  jsonRequest(`/api/references/cfop?code=${encodeURIComponent(code)}`);
+
+export const getClientActivities = (clientId: string): Promise<ClientActivity[]> =>
+  jsonRequest(`/api/clients/${clientId}/activities`);
+
+export const putClientActivities = (clientId: string, activities: Array<Pick<ClientActivity, "cnae" | "description" | "isPrimary">>): Promise<ClientActivity[]> =>
+  jsonRequest(`/api/clients/${clientId}/activities`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ activities }),
+  });
 
 export const getAppSettings = (): Promise<AppSettings> => jsonRequest("/api/settings");

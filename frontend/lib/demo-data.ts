@@ -14,7 +14,7 @@ const evidence = (code: string, formattedCode: string, description: string, full
   warnings: [],
 });
 
-export const demoItems: AssessmentItem[] = [
+const legacyDemoItems = [
   {
     id: "demo-leite", importId: "demo", itemNumber: 1, productCode: "001", productDescription: "Leite UHT",
     operationType: "ENTRY", cfop: "1102", cest: null, ncmXml: "04012010", pisCstXml: "98", cofinsCstXml: "49", icmsCstXml: "00",
@@ -77,3 +77,20 @@ export const demoItems: AssessmentItem[] = [
   },
 ];
 
+export const demoItems: AssessmentItem[] = legacyDemoItems.map((item) => ({
+  ...item,
+  cfopXml: item.cfop,
+  icmsOrigin: null,
+  icmsTaxCode: item.icmsCstXml,
+  icmsTaxCodeType: item.icmsCstXml?.length === 3 ? "CSOSN" : item.icmsCstXml ? "CST" : "UNKNOWN",
+  icmsStBase: null,
+  icmsStAmount: null,
+  icmsStRetainedBase: null,
+  icmsStRetainedAmount: null,
+  suggestedBookkeepingCfop: item.operationType === "ENTRY" ? item.cfop : null,
+  cfopStatus: "CONTEXTO_PENDENTE",
+  destination: null,
+  ownership: "UNKNOWN",
+  cfopIssues: [],
+  cfopDecision: null,
+})) as AssessmentItem[];

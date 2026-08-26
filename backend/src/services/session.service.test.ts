@@ -1,4 +1,4 @@
-import { OperationType } from "@prisma/client";
+import { IcmsTaxCodeType, OperationType } from "@prisma/client";
 import { describe, expect, it } from "vitest";
 import type { ParsedNfe } from "../types/analysis.js";
 import { validateParsedNfeForSession } from "./session.service.js";
@@ -9,8 +9,13 @@ const parsed = (issuer: string | null = "11222333000181", recipient: string | nu
   issueDateRaw: "2026-08-20T10:00:00-03:00",
   competence,
   declaredOperationType: OperationType.EXIT,
-  issuer: { cnpj: issuer, legalName: "Emitente", state: "SP" },
-  recipient: { cnpj: recipient, legalName: "Destinatário", state: "MG" },
+  destinationIndicator: "2",
+  invoicePurpose: "1",
+  finalConsumer: false,
+  recipientIeIndicator: "1",
+  issuerCrt: "1",
+  issuer: { cnpj: issuer, legalName: "Emitente", state: "SP", stateRegistration: "1" },
+  recipient: { cnpj: recipient, legalName: "Destinatário", state: "MG", stateRegistration: "2" },
   items: [{
     itemNumber: 1,
     productCode: "A1",
@@ -21,6 +26,13 @@ const parsed = (issuer: string | null = "11222333000181", recipient: string | nu
     pisCst: "01",
     cofinsCst: "01",
     icmsCst: "00",
+    icmsOrigin: "0",
+    icmsTaxCode: "00",
+    icmsTaxCodeType: IcmsTaxCodeType.CST,
+    icmsStBase: null,
+    icmsStAmount: null,
+    icmsStRetainedBase: null,
+    icmsStRetainedAmount: null,
   }],
 });
 

@@ -2,9 +2,9 @@ import { CheckCircle2, Clock3, FileText, TriangleAlert } from "lucide-react";
 import type { AssessmentItem } from "@/lib/types";
 
 export function SummaryBar({ items }: { items: AssessmentItem[] }) {
-  const correct = items.filter((item) => item.status === "CORRECT" || item.status === "MANUAL_ADJUSTED").length;
-  const divergent = items.filter((item) => item.status === "DIVERGENT" || item.status === "INVALID_NCM").length;
-  const review = items.filter((item) => item.status === "REVIEW").length;
+  const correct = items.filter((item) => (item.status === "CORRECT" || item.status === "MANUAL_ADJUSTED") && item.cfopStatus === "CORRETO").length;
+  const divergent = items.filter((item) => item.status === "DIVERGENT" || item.status === "INVALID_NCM" || item.cfopStatus === "DIVERGENTE").length;
+  const review = items.filter((item) => item.status === "REVIEW" || item.cfopStatus === "ALERTA" || item.cfopStatus === "CONTEXTO_PENDENTE").length;
   const metrics = [
     { icon: FileText, value: items.length, label: "itens", tone: "neutral" },
     { icon: CheckCircle2, value: correct, label: "corretos", tone: "success" },
@@ -24,4 +24,3 @@ export function SummaryBar({ items }: { items: AssessmentItem[] }) {
     </section>
   );
 }
-

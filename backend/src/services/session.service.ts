@@ -106,7 +106,7 @@ export class SessionService {
       include: {
         client: true,
         imports: {
-          include: { items: { orderBy: { itemNumber: "asc" } } },
+          include: { items: { include: { cfopDecisions: { orderBy: { createdAt: "desc" }, take: 1 } }, orderBy: { itemNumber: "asc" } } },
           orderBy: { createdAt: "asc" },
         },
       },
@@ -129,9 +129,11 @@ export class SessionService {
     if (!session) throw new Error("Sessão de apuração não encontrada.");
     const competence = dateToCompetence(session.competence);
     const processed: AssessmentItemDto[] = [];
+    const enriched: AssessmentItemDto[] = [];
     const rejected: Array<{ fileName: string; code: RejectionCode; message: string; detectedCnpj?: string; detectedCompetence?: string }> = [];
     const duplicates: Array<{ fileName: string; nfeKey: string; existingSessionId: string; existingCompetence: string }> = [];
     let processedFiles = 0;
+    let enrichedFiles = 0;
 
     for (const file of files) {
       let parsed: ParsedNfe;
@@ -163,12 +165,35 @@ export class SessionService {
         include: { session: { select: { competence: true } } },
       });
       if (existing) {
-        duplicates.push({
-          fileName: file.fileName,
-          nfeKey: parsed.key!,
-          existingSessionId: existing.sessionId,
-          existingCompetence: dateToCompetence(existing.session.competence),
-        });
+        if (existing.sessionId === sessionId) {
+          try {
+            const result = await assessmentService.enrichExistingImport({
+              importId: existing.id,
+              clientId: session.clientId,
+              fileName: file.fileName,
+              buffer: file.buffer,
+              parsed,
+              operationType: validation.operationType,
+            });
+            enriched.push(...result.items);
+            enrichedFiles += 1;
+          } catch (error) {
+            rejected.push({
+              fileName: file.fileName,
+              code: "PROCESSING_FAILED",
+              message: error instanceof Error ? error.message : "Falha ao enriquecer a NF-e já importada.",
+              detectedCnpj: session.client.cnpj,
+              detectedCompetence: parsed.competence ?? undefined,
+            });
+          }
+        } else {
+          duplicates.push({
+            fileName: file.fileName,
+            nfeKey: parsed.key!,
+            existingSessionId: existing.sessionId,
+            existingCompetence: dateToCompetence(existing.session.competence),
+          });
+        }
         continue;
       }
 
@@ -211,6 +236,7 @@ export class SessionService {
 
     return {
       processed,
+      enriched,
       rejected,
       duplicates,
       summary: {
@@ -219,6 +245,7 @@ export class SessionService {
         rejectedFiles: rejected.length,
         duplicateFiles: duplicates.length,
         processedItems: processed.length,
+        enrichedFiles,
       },
     };
   }

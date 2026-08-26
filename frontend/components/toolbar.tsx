@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronDown, Download, Filter, Search } from "lucide-react";
-import type { ItemStatus, OperationType } from "@/lib/types";
+import type { CfopCheckStatus, ItemStatus, OperationType } from "@/lib/types";
 
 type ToolbarProps = {
   operation: OperationType;
@@ -10,10 +10,12 @@ type ToolbarProps = {
   onSearchChange: (value: string) => void;
   status: "ALL" | ItemStatus;
   onStatusChange: (value: "ALL" | ItemStatus) => void;
+  cfopStatus: "ALL" | CfopCheckStatus;
+  onCfopStatusChange: (value: "ALL" | CfopCheckStatus) => void;
   onExport: () => void;
 };
 
-export function Toolbar({ operation, onOperationChange, search, onSearchChange, status, onStatusChange, onExport }: ToolbarProps) {
+export function Toolbar({ operation, onOperationChange, search, onSearchChange, status, onStatusChange, cfopStatus, onCfopStatusChange, onExport }: ToolbarProps) {
   return (
     <section className="reconciliation-controls">
       <div className="operation-tabs" role="tablist" aria-label="Tipo de operação">
@@ -25,6 +27,18 @@ export function Toolbar({ operation, onOperationChange, search, onSearchChange, 
           <Search size={18} />
           <span className="sr-only">Buscar produto ou NCM</span>
           <input value={search} onChange={(event) => onSearchChange(event.target.value)} placeholder="Buscar produto ou NCM" />
+        </label>
+        <label className="select-control">
+          <Filter size={17} />
+          <span className="sr-only">Filtrar por situação do CFOP</span>
+          <select value={cfopStatus} onChange={(event) => onCfopStatusChange(event.target.value as "ALL" | CfopCheckStatus)}>
+            <option value="ALL">Situação do CFOP</option>
+            <option value="CORRETO">CFOP correto</option>
+            <option value="ALERTA">CFOP com alerta</option>
+            <option value="DIVERGENTE">CFOP divergente</option>
+            <option value="CONTEXTO_PENDENTE">Contexto pendente</option>
+          </select>
+          <ChevronDown size={16} />
         </label>
         <label className="select-control">
           <Filter size={17} />

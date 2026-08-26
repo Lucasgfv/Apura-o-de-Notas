@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-08-21T01:33:35.143Z",
+  "generatedAt": "2026-08-25T12:00:00.000Z",
   "ncmVersion": "2026-08-07",
   "sources": [
     {
@@ -13,11 +13,23 @@
     {
       "file": "tb195.txt",
       "sha256": "451b68670c4bd95e4acb782bda4f36eb7ad5469466fb20acf26716d99a4d7918"
+    },
+    {
+      "file": "IT_2023.002_v2.00_Tabela_CFOP_indExcI.xlsx",
+      "url": "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=4kyLWvNwhBY=",
+      "sha256": "b9ee2b29e5fd52f35363b4460568c2984fc294ec92bd6d0cf4ae3ba267cd917b"
+    },
+    {
+      "file": "anexovii2023.pdf",
+      "url": "https://www.fazenda.mg.gov.br/empresas/legislacao_tributaria/ricms2023/anexovii2023.pdf",
+      "sha256": "397c19d95965272a21953eef69e179c48f4bfb61588592220f954a862f16a488"
     }
   ],
   "counts": {
     "ncm": 10515,
     "cstPis": 33,
-    "cstCofins": 33
+    "cstCofins": 33,
+    "cfopSemantic": 34,
+    "mgSt": 18
   }
 }

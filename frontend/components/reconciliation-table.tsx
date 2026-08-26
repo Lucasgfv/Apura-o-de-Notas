@@ -24,6 +24,13 @@ function TaxValue({ current, suggested }: { current: string | null; suggested: s
   );
 }
 
+const cfopStatusLabel = {
+  CORRETO: "Correto",
+  ALERTA: "Alerta",
+  DIVERGENTE: "Divergente",
+  CONTEXTO_PENDENTE: "Contexto pendente",
+} as const;
+
 export function ReconciliationTable({ items, selectedId, checked, onSelect, onToggle, onToggleAll }: ReconciliationTableProps) {
   return (
     <section className="desktop-table-wrap" aria-label="Tabela de reconciliação fiscal">
@@ -33,6 +40,7 @@ export function ReconciliationTable({ items, selectedId, checked, onSelect, onTo
             <th className="check-column"><input type="checkbox" aria-label="Selecionar todos" checked={items.length > 0 && items.every((item) => checked.has(item.id))} onChange={onToggleAll} /></th>
             <th>Produto</th>
             <th>NCM • XML / sugerido</th>
+            <th>CFOP • XML / escrituração</th>
             <th>PIS • XML / sugerido</th>
             <th>COFINS • XML / sugerido</th>
             <th>ST</th>
@@ -54,6 +62,7 @@ export function ReconciliationTable({ items, selectedId, checked, onSelect, onTo
                 <td onClick={(event) => event.stopPropagation()}><input type="checkbox" aria-label={`Selecionar ${item.productDescription}`} checked={checked.has(item.id)} onChange={() => onToggle(item.id)} /></td>
                 <td><strong className="product-name">{item.productDescription}</strong><small>{item.productCode}</small></td>
                 <td><span className="ncm-comparison"><code>{formatNcm(item.ncmXml)}</code><code className={ncmChanged ? "changed" : ""}>{ncmChanged ? formatNcm(item.suggestedNcm) : "—"}</code></span></td>
+                <td><span className="ncm-comparison"><code>{item.cfopXml ?? "—"}</code><code className={item.suggestedBookkeepingCfop ? "changed" : ""}>{item.suggestedBookkeepingCfop ?? "—"}</code><small className={`cfop-status ${item.cfopStatus.toLowerCase()}`}>{cfopStatusLabel[item.cfopStatus]}</small></span></td>
                 <td><TaxValue current={item.pisCstXml} suggested={item.suggestedPisCst} /></td>
                 <td><TaxValue current={item.cofinsCstXml} suggested={item.suggestedCofinsCst} /></td>
                 <td>{item.suggestedHasSt === null ? "—" : item.suggestedHasSt ? "Sim" : "Não"}</td>
@@ -78,4 +87,3 @@ export function ReconciliationTable({ items, selectedId, checked, onSelect, onTo
     </section>
   );
 }
-

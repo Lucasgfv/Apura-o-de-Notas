@@ -1,15 +1,17 @@
-import { DecisionType, PisCofinsRegime, TaxRegime } from "@prisma/client";
+import { CfopDecisionAction, DecisionType, PisCofinsRegime, ProductDestination, ProductOwnership, TaxRegime } from "@prisma/client";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { config } from "../config.js";
 import { prisma } from "../lib/prisma.js";
 import { DecisionService } from "../services/decision.service.js";
+import { CfopDecisionService } from "../services/cfop-decision.service.js";
 import { isValidCnpj, normalizeCnpj } from "../services/normalization.service.js";
 import { ReferenceDataService } from "../services/reference-data.service.js";
 import { SessionService } from "../services/session.service.js";
 import { parseNfeXml } from "../services/xml-parser.service.js";
 
 const decisionService = new DecisionService();
+const cfopDecisionService = new CfopDecisionService();
 const referenceData = new ReferenceDataService();
 const sessionService = new SessionService();
 
@@ -22,6 +24,22 @@ const decisionSchema = z.object({
   pisCst: z.string().regex(/^\d{2}$/).optional(),
   cofinsCst: z.string().regex(/^\d{2}$/).optional(),
   hasSt: z.boolean().optional(),
+});
+
+const cfopDecisionSchema = z.object({
+  action: z.nativeEnum(CfopDecisionAction),
+  destination: z.nativeEnum(ProductDestination).nullable().optional(),
+  ownership: z.nativeEnum(ProductOwnership).optional(),
+  bookkeepingCfop: z.string().regex(/^\d{4}$/).optional(),
+  note: z.string().trim().max(1000).optional(),
+});
+
+const activitiesSchema = z.object({
+  activities: z.array(z.object({
+    cnae: z.string().transform((value) => value.replace(/\D/g, "")).pipe(z.string().regex(/^\d{7}$/)),
+    description: z.string().trim().max(300).optional().nullable(),
+    isPrimary: z.boolean().default(false),
+  })).max(30),
 });
 
 const readXmlFiles = async (request: FastifyRequest) => {
@@ -56,21 +74,60 @@ export async function apiRoutes(app: FastifyInstance) {
     const params = z.object({ clientId: z.string().uuid() }).parse(request.params);
     const client = await prisma.client.findUnique({ where: { id: params.clientId }, select: { id: true } });
     if (!client) throw new Error("Empresa não encontrada para consultar a memória fiscal.");
-    return prisma.productMemory.findMany({
-      where: { clientId: params.clientId },
-      orderBy: [{ updatedAt: "desc" }, { normalizedDescription: "asc" }],
-      select: {
-        id: true,
-        normalizedDescription: true,
-        standardNcm: true,
-        standardPisCst: true,
-        standardCofinsCst: true,
-        hasSt: true,
-        source: true,
-        confidence: true,
-        updatedAt: true,
-      },
+    const [classifications, contexts] = await Promise.all([
+      prisma.productMemory.findMany({ where: { clientId: params.clientId } }),
+      prisma.productContextMemory.findMany({ where: { clientId: params.clientId } }),
+    ]);
+    const byDescription = new Map<string, Record<string, unknown>>();
+    for (const entry of classifications) byDescription.set(entry.normalizedDescription, {
+      id: entry.id,
+      normalizedDescription: entry.normalizedDescription,
+      standardNcm: entry.standardNcm,
+      standardPisCst: entry.standardPisCst,
+      standardCofinsCst: entry.standardCofinsCst,
+      hasSt: entry.hasSt,
+      source: entry.source,
+      confidence: entry.confidence,
+      updatedAt: entry.updatedAt,
+      destination: null,
+      ownership: "UNKNOWN",
     });
+    for (const context of contexts) {
+      const current = byDescription.get(context.normalizedDescription) ?? {
+        id: context.id,
+        normalizedDescription: context.normalizedDescription,
+        standardNcm: null,
+        standardPisCst: null,
+        standardCofinsCst: null,
+        hasSt: null,
+        source: "MANUAL",
+        confidence: null,
+        updatedAt: context.updatedAt,
+      };
+      byDescription.set(context.normalizedDescription, { ...current, destination: context.destination, ownership: context.ownership, updatedAt: context.updatedAt });
+    }
+    return [...byDescription.values()].sort((left, right) => String(left.normalizedDescription).localeCompare(String(right.normalizedDescription), "pt-BR"));
+  });
+
+  app.get("/api/clients/:clientId/activities", async (request) => {
+    const params = z.object({ clientId: z.string().uuid() }).parse(request.params);
+    const client = await prisma.client.findUnique({ where: { id: params.clientId }, select: { id: true } });
+    if (!client) throw new Error("Empresa não encontrada para consultar CNAEs.");
+    return prisma.clientActivity.findMany({ where: { clientId: params.clientId }, orderBy: [{ isPrimary: "desc" }, { cnae: "asc" }] });
+  });
+
+  app.put("/api/clients/:clientId/activities", async (request) => {
+    const params = z.object({ clientId: z.string().uuid() }).parse(request.params);
+    const input = activitiesSchema.parse(request.body);
+    if (new Set(input.activities.map((entry) => entry.cnae)).size !== input.activities.length) throw new Error("Não repita o mesmo CNAE.");
+    if (input.activities.filter((entry) => entry.isPrimary).length > 1) throw new Error("Marque no máximo um CNAE como principal.");
+    const client = await prisma.client.findUnique({ where: { id: params.clientId }, select: { id: true } });
+    if (!client) throw new Error("Empresa não encontrada para salvar CNAEs.");
+    await prisma.$transaction(async (transaction) => {
+      await transaction.clientActivity.deleteMany({ where: { clientId: params.clientId } });
+      if (input.activities.length) await transaction.clientActivity.createMany({ data: input.activities.map((entry) => ({ clientId: params.clientId, ...entry, description: entry.description || null })) });
+    });
+    return prisma.clientActivity.findMany({ where: { clientId: params.clientId }, orderBy: [{ isPrimary: "desc" }, { cnae: "asc" }] });
   });
 
   app.post("/api/clients/detect", async (request) => {
@@ -146,6 +203,17 @@ export async function apiRoutes(app: FastifyInstance) {
     return { reference };
   });
 
+  app.get("/api/references/cfop", async (request) => {
+    const query = z.object({ code: z.string().min(1), at: z.string().date().optional() }).parse(request.query);
+    const normalizedCode = query.code.replace(/\D/g, "");
+    const reference = await referenceData.findValidCfop(normalizedCode, query.at ? new Date(`${query.at}T12:00:00.000Z`) : new Date());
+    return {
+      reference,
+      structurallyValid: /^\d{4}$/.test(normalizedCode) && /^[123567]/.test(normalizedCode),
+      semanticCoverage: Boolean(reference),
+    };
+  });
+
   app.get("/api/settings", async () => ({
     taxRegime: "SIMPLES_NACIONAL",
     aiEnabled: config.AI_ENABLED,
@@ -159,5 +227,10 @@ export async function apiRoutes(app: FastifyInstance) {
     const params = z.object({ itemId: z.string().uuid() }).parse(request.params);
     const input = decisionSchema.parse(request.body);
     return decisionService.apply(params.itemId, input);
+  });
+
+  app.post("/api/items/:itemId/cfop-decision", async (request) => {
+    const params = z.object({ itemId: z.string().uuid() }).parse(request.params);
+    return cfopDecisionService.apply(params.itemId, cfopDecisionSchema.parse(request.body));
   });
 }

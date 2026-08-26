@@ -1,4 +1,24 @@
-import type { ItemStatus, OperationType, SuggestionSource } from "@prisma/client";
+import type {
+  CfopCheckStatus,
+  IcmsTaxCodeType,
+  ItemStatus,
+  OperationType,
+  ProductDestination,
+  ProductOwnership,
+  SuggestionSource,
+} from "@prisma/client";
+
+export type CfopIssueSeverity = "INFO" | "WARNING" | "ERROR" | "PENDING_CONTEXT";
+
+export type CfopIssue = {
+  ruleId: string;
+  check: "EXISTENCE_DIRECTION" | "GEOGRAPHY" | "TAX_COMPATIBILITY" | "RECIPIENT" | "OWNERSHIP" | "MG_ST" | "BOOKKEEPING";
+  severity: CfopIssueSeverity;
+  message: string;
+  current?: string;
+  expected?: string[];
+  source: { title: string; url: string; version: string };
+};
 
 export type ParsedNfeItem = {
   itemNumber: number;
@@ -10,12 +30,20 @@ export type ParsedNfeItem = {
   pisCst: string | null;
   cofinsCst: string | null;
   icmsCst: string | null;
+  icmsOrigin: string | null;
+  icmsTaxCode: string | null;
+  icmsTaxCodeType: IcmsTaxCodeType;
+  icmsStBase: number | null;
+  icmsStAmount: number | null;
+  icmsStRetainedBase: number | null;
+  icmsStRetainedAmount: number | null;
 };
 
 export type NfeParty = {
   cnpj: string | null;
   legalName: string | null;
   state: string | null;
+  stateRegistration: string | null;
 };
 
 export type ParsedNfe = {
@@ -24,6 +52,11 @@ export type ParsedNfe = {
   issueDateRaw: string | null;
   competence: string | null;
   declaredOperationType: OperationType;
+  destinationIndicator: string | null;
+  invoicePurpose: string | null;
+  finalConsumer: boolean | null;
+  recipientIeIndicator: string | null;
+  issuerCrt: string | null;
   issuer: NfeParty;
   recipient: NfeParty;
   items: ParsedNfeItem[];
@@ -75,11 +108,19 @@ export type AssessmentItemDto = {
   productDescription: string;
   operationType: OperationType;
   cfop: string | null;
+  cfopXml: string | null;
   cest: string | null;
   ncmXml: string;
   pisCstXml: string | null;
   cofinsCstXml: string | null;
   icmsCstXml: string | null;
+  icmsOrigin: string | null;
+  icmsTaxCode: string | null;
+  icmsTaxCodeType: IcmsTaxCodeType;
+  icmsStBase: number | null;
+  icmsStAmount: number | null;
+  icmsStRetainedBase: number | null;
+  icmsStRetainedAmount: number | null;
   suggestedNcm: string | null;
   suggestedPisCst: string | null;
   suggestedCofinsCst: string | null;
@@ -89,4 +130,10 @@ export type AssessmentItemDto = {
   confidence: number | null;
   divergenceReason: string | null;
   evidence: Evidence;
+  suggestedBookkeepingCfop: string | null;
+  cfopStatus: CfopCheckStatus;
+  destination: ProductDestination | null;
+  ownership: ProductOwnership;
+  cfopIssues: CfopIssue[];
+  cfopDecision: { action: string; note: string | null; createdAt: string } | null;
 };

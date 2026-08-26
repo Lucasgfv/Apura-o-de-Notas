@@ -2,6 +2,18 @@ export type OperationType = "ENTRY" | "EXIT";
 export type AppView = "ANALYSIS" | "ASSESSMENTS" | "MEMORY" | "REFERENCES" | "SETTINGS" | "HELP";
 export type ItemStatus = "CORRECT" | "DIVERGENT" | "INVALID_NCM" | "REVIEW" | "MANUAL_ADJUSTED" | "REJECTED";
 export type SuggestionSource = "OFFICIAL" | "HISTORY_EXACT" | "HISTORY_FUZZY" | "AI" | "MANUAL" | "UNRESOLVED";
+export type CfopCheckStatus = "CORRETO" | "ALERTA" | "DIVERGENTE" | "CONTEXTO_PENDENTE";
+export type ProductDestination = "RESALE" | "INDUSTRIALIZATION" | "USE_CONSUMPTION" | "FIXED_ASSET" | "OTHER";
+export type ProductOwnership = "OWN_PRODUCTION" | "THIRD_PARTY" | "UNKNOWN";
+export type CfopIssue = {
+  ruleId: string;
+  check: "EXISTENCE_DIRECTION" | "GEOGRAPHY" | "TAX_COMPATIBILITY" | "RECIPIENT" | "OWNERSHIP" | "MG_ST" | "BOOKKEEPING";
+  severity: "INFO" | "WARNING" | "ERROR" | "PENDING_CONTEXT";
+  message: string;
+  current?: string;
+  expected?: string[];
+  source: { title: string; url: string; version: string };
+};
 
 export type Evidence = {
   officialNcm?: {
@@ -36,11 +48,19 @@ export type AssessmentItem = {
   productDescription: string;
   operationType: OperationType;
   cfop: string | null;
+  cfopXml: string | null;
   cest: string | null;
   ncmXml: string;
   pisCstXml: string | null;
   cofinsCstXml: string | null;
   icmsCstXml: string | null;
+  icmsOrigin: string | null;
+  icmsTaxCode: string | null;
+  icmsTaxCodeType: "CST" | "CSOSN" | "UNKNOWN";
+  icmsStBase: number | null;
+  icmsStAmount: number | null;
+  icmsStRetainedBase: number | null;
+  icmsStRetainedAmount: number | null;
   suggestedNcm: string | null;
   suggestedPisCst: string | null;
   suggestedCofinsCst: string | null;
@@ -50,6 +70,12 @@ export type AssessmentItem = {
   confidence: number | null;
   divergenceReason: string | null;
   evidence: Evidence;
+  suggestedBookkeepingCfop: string | null;
+  cfopStatus: CfopCheckStatus;
+  destination: ProductDestination | null;
+  ownership: ProductOwnership;
+  cfopIssues: CfopIssue[];
+  cfopDecision: { action: string; note: string | null; createdAt: string } | null;
 };
 
 export type Client = {
@@ -70,19 +96,29 @@ export type DecisionRequest = {
   note?: string;
 };
 
+export type CfopDecisionRequest = {
+  action: "CONFIRM_SUGGESTION" | "KEEP_INFORMED" | "EDIT";
+  destination?: ProductDestination | null;
+  ownership?: ProductOwnership;
+  bookkeepingCfop?: string;
+  note?: string;
+};
+
 export type FiscalMemory = {
   id: string;
   normalizedDescription: string;
-  standardNcm: string;
-  standardPisCst: string;
-  standardCofinsCst: string;
-  hasSt: boolean;
+  standardNcm: string | null;
+  standardPisCst: string | null;
+  standardCofinsCst: string | null;
+  hasSt: boolean | null;
   source: SuggestionSource;
-  confidence: number;
+  confidence: number | null;
+  destination: ProductDestination | null;
+  ownership: ProductOwnership;
   updatedAt: string;
 };
 
-export type ReferenceSummary = { ncm: number; cstPis: number; cstCofins: number; version: string };
+export type ReferenceSummary = { ncm: number; cstPis: number; cstCofins: number; cfop: number; mgSt: number; version: string };
 
 export type NcmReference = {
   code: string;
@@ -96,6 +132,21 @@ export type NcmReference = {
   legalActYear: number | null;
   sourceVersion: string;
 };
+
+export type CfopReference = {
+  id: string;
+  code: string;
+  description: string;
+  direction: "ENTRY" | "EXIT";
+  geographicScope: "INTERNAL" | "INTERSTATE" | "EXTERIOR";
+  validFrom: string;
+  validTo: string | null;
+  sourceVersion: string;
+  sourceUrl: string;
+  sourceSha256: string;
+};
+
+export type ClientActivity = { id: string; clientId: string; cnae: string; description: string | null; isPrimary: boolean };
 
 export type AppSettings = {
   taxRegime: "SIMPLES_NACIONAL";
@@ -150,6 +201,7 @@ export type ClientDetection = {
 
 export type BatchImportResult = {
   processed: AssessmentItem[];
+  enriched: AssessmentItem[];
   rejected: Array<{
     fileName: string;
     code: "COMPANY_MISMATCH" | "COMPETENCE_MISMATCH" | "INVALID_NFE" | "PROCESSING_FAILED";
@@ -169,5 +221,6 @@ export type BatchImportResult = {
     rejectedFiles: number;
     duplicateFiles: number;
     processedItems: number;
+    enrichedFiles: number;
   };
 };

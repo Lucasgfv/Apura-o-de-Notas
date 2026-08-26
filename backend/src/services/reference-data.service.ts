@@ -1,4 +1,4 @@
-import { ContributionType, Prisma, type NcmReference } from "@prisma/client";
+import { ContributionType, Prisma, type CfopReference, type NcmReference } from "@prisma/client";
 import { prisma } from "../lib/prisma.js";
 import { normalizeDescription, normalizeNcm } from "./normalization.service.js";
 
@@ -59,14 +59,28 @@ export class ReferenceDataService {
     return Boolean(row);
   }
 
+  async findValidCfop(value: string, at: Date): Promise<CfopReference | null> {
+    const code = value.replace(/\D/g, "");
+    if (code.length !== 4) return null;
+    return prisma.cfopReference.findFirst({
+      where: {
+        code,
+        validFrom: { lte: at },
+        OR: [{ validTo: null }, { validTo: { gte: at } }],
+      },
+      orderBy: { validFrom: "desc" },
+    });
+  }
+
   async summary() {
-    const [ncm, cstPis, cstCofins] = await Promise.all([
+    const [ncm, cstPis, cstCofins, cfop, mgSt] = await Promise.all([
       prisma.ncmReference.count(),
       prisma.cstReference.count({ where: { contribution: ContributionType.PIS } }),
       prisma.cstReference.count({ where: { contribution: ContributionType.COFINS } }),
+      prisma.cfopReference.count(),
+      prisma.mgStReference.count(),
     ]);
 
-    return { ncm, cstPis, cstCofins, version: "2026-08-07" };
+    return { ncm, cstPis, cstCofins, cfop, mgSt, version: "2026-08-25" };
   }
 }
-

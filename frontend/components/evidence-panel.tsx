@@ -4,7 +4,7 @@ import { AlertTriangle, CheckCircle2, Save, X } from "lucide-react";
 import { useState } from "react";
 import { buildCorrectionRequest, type CorrectionDraft } from "@/lib/correction";
 import { formatNcm, formatPercent } from "@/lib/format";
-import type { AssessmentItem, DecisionRequest } from "@/lib/types";
+import type { AssessmentItem, CfopDecisionRequest, DecisionRequest, ProductDestination, ProductOwnership } from "@/lib/types";
 import { StatusIndicator } from "./status-indicator";
 
 const sourceLabel = {
@@ -22,7 +22,32 @@ type EvidencePanelProps = {
   busy?: boolean;
   onClose?: () => void;
   onDecision: (request: DecisionRequest) => void;
+  onCfopDecision: (request: CfopDecisionRequest) => void;
 };
+
+const destinationLabels: Record<ProductDestination, string> = {
+  RESALE: "Revenda",
+  INDUSTRIALIZATION: "Industrialização",
+  USE_CONSUMPTION: "Uso ou consumo",
+  FIXED_ASSET: "Ativo imobilizado",
+  OTHER: "Outro",
+};
+
+const ownershipLabels: Record<ProductOwnership, string> = {
+  OWN_PRODUCTION: "Produção própria",
+  THIRD_PARTY: "Adquirido de terceiros",
+  UNKNOWN: "Não definido",
+};
+
+const checkLabels = {
+  EXISTENCE_DIRECTION: "Existência e direção",
+  GEOGRAPHY: "Abrangência geográfica",
+  TAX_COMPATIBILITY: "CST/CSOSN e ST",
+  RECIPIENT: "Condição do destinatário",
+  OWNERSHIP: "Própria ou terceiros",
+  MG_ST: "ST em Minas Gerais",
+  BOOKKEEPING: "CFOP de escrituração",
+} as const;
 
 function CorrectionEditor({ item, busy, onSave }: { item: AssessmentItem; busy: boolean; onSave: (request: DecisionRequest) => void }) {
   const [draft, setDraft] = useState<CorrectionDraft>(() => ({
@@ -70,7 +95,47 @@ function CorrectionEditor({ item, busy, onSave }: { item: AssessmentItem; busy: 
   );
 }
 
-export function EvidencePanel({ item, inline = false, busy = false, onClose, onDecision }: EvidencePanelProps) {
+function CfopEditor({ item, busy, onSave }: { item: AssessmentItem; busy: boolean; onSave: (request: CfopDecisionRequest) => void }) {
+  const [destination, setDestination] = useState<ProductDestination | "">(item.destination ?? "");
+  const [ownership, setOwnership] = useState<ProductOwnership>(item.ownership);
+  const [manualCfop, setManualCfop] = useState(item.suggestedBookkeepingCfop ?? "");
+  const [note, setNote] = useState("");
+  const [error, setError] = useState("");
+  const context = {
+    destination: destination || null,
+    ownership,
+  };
+
+  const keepInformed = () => {
+    if (!note.trim()) {
+      setError("Informe a justificativa para manter a divergência ou o alerta.");
+      return;
+    }
+    onSave({ action: "KEEP_INFORMED", ...context, note });
+  };
+
+  return (
+    <section className="evidence-section cfop-editor">
+      <h3>Contexto e decisão de CFOP</h3>
+      <p>O CFOP do XML permanece inalterado. O sistema apenas recalcula e registra a sugestão de escrituração.</p>
+      <div className="correction-grid">
+        <label><span>Destinação</span><select aria-label="Destinação do produto" value={destination} onChange={(event) => { setDestination(event.target.value as ProductDestination | ""); setError(""); }}><option value="">Não definida</option>{Object.entries(destinationLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+        <label><span>Natureza</span><select aria-label="Natureza do produto" value={ownership} onChange={(event) => { setOwnership(event.target.value as ProductOwnership); setError(""); }}>{Object.entries(ownershipLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+        <label><span>CFOP manual de escrituração</span><input aria-label="CFOP manual de escrituração" inputMode="numeric" maxLength={4} value={manualCfop} onChange={(event) => { setManualCfop(event.target.value.replace(/\D/g, "")); setError(""); }} placeholder="Ex.: 2102" /></label>
+      </div>
+      <label className="correction-note"><span>Justificativa</span><textarea value={note} onChange={(event) => { setNote(event.target.value); setError(""); }} rows={3} placeholder="Obrigatória ao manter uma divergência" /></label>
+      {error ? <div className="correction-error" role="alert">{error}</div> : null}
+      <div className="cfop-editor-actions">
+        <button type="button" className="secondary-button" disabled={busy} onClick={() => onSave({ action: "KEEP_INFORMED", ...context, note: note.trim() || "Contexto informado para recalcular a análise CFOP; decisão final pendente." })}><Save size={17} />Salvar contexto</button>
+        <button type="button" className="secondary-button" disabled={busy || !/^\d{4}$/.test(manualCfop)} onClick={() => onSave({ action: "EDIT", ...context, bookkeepingCfop: manualCfop, note: note.trim() || undefined })}>Usar CFOP manual</button>
+        <button type="button" className="primary-button" disabled={busy || !item.suggestedBookkeepingCfop} onClick={() => onSave({ action: "CONFIRM_SUGGESTION", ...context, note: note.trim() || undefined })}>Confirmar sugestão</button>
+        <button type="button" className="reject-button" disabled={busy} onClick={keepInformed}>Manter informado no XML</button>
+      </div>
+    </section>
+  );
+}
+
+export function EvidencePanel({ item, inline = false, busy = false, onClose, onDecision, onCfopDecision }: EvidencePanelProps) {
   if (!item) return null;
   const official = item.evidence.officialNcm;
   const needsApproval = item.status === "DIVERGENT" || item.status === "INVALID_NCM" || item.status === "REVIEW";
@@ -99,6 +164,31 @@ export function EvidencePanel({ item, inline = false, busy = false, onClose, onD
       </section>
 
       <CorrectionEditor key={item.id} item={item} busy={busy} onSave={onDecision} />
+
+      <section className="evidence-section cfop-overview">
+        <h3>CFOP do XML e escrituração</h3>
+        <dl className="comparison-grid">
+          <dt>CFOP original</dt><dd><code>{item.cfopXml ?? "—"}</code> <small>imutável</small></dd>
+          <dt>Escrituração sugerida</dt><dd><code>{item.suggestedBookkeepingCfop ?? "—"}</code></dd>
+          <dt>Situação</dt><dd><span className={`cfop-status ${item.cfopStatus.toLowerCase()}`}>{item.cfopStatus.replaceAll("_", " ")}</span></dd>
+          <dt>ICMS</dt><dd>{item.icmsTaxCodeType} {item.icmsOrigin ?? "?"}/{item.icmsTaxCode ?? "—"}</dd>
+        </dl>
+      </section>
+
+      <CfopEditor key={`cfop-${item.id}`} item={item} busy={busy} onSave={onCfopDecision} />
+
+      <section className="evidence-section cfop-checks">
+        <h3>Verificações de CFOP</h3>
+        {Object.entries(checkLabels).map(([check, label]) => {
+          const entries = item.cfopIssues.filter((entry) => entry.check === check);
+          return (
+            <article key={check} className={entries.length ? "cfop-check" : "cfop-check clear"}>
+              <strong>{label}</strong>
+              {entries.length ? entries.map((entry) => <div key={entry.ruleId} className={`cfop-issue ${entry.severity.toLowerCase()}`}><span>{entry.message}</span>{entry.current ? <small>Informado: {entry.current}</small> : null}{entry.expected?.length ? <small>Esperado/revisar: {entry.expected.join(", ")}</small> : null}<a href={entry.source.url} target="_blank" rel="noreferrer">{entry.source.title} · {entry.source.version}</a></div>) : <small>Nenhuma inconsistência detectada nesta verificação.</small>}
+            </article>
+          );
+        })}
+      </section>
 
       <section className="evidence-section">
         <h3>Evidência oficial</h3>
