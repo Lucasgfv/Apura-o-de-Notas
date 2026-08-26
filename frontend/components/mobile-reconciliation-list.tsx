@@ -2,7 +2,7 @@
 
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { formatNcm } from "@/lib/format";
-import type { AssessmentItem } from "@/lib/types";
+import type { AssessmentItem, DecisionRequest } from "@/lib/types";
 import { EvidencePanel } from "./evidence-panel";
 import { StatusIndicator } from "./status-indicator";
 
@@ -11,7 +11,7 @@ type MobileListProps = {
   selectedId: string | null;
   busy: boolean;
   onSelect: (id: string) => void;
-  onDecision: (id: string, decision: "CONFIRM" | "REJECT") => void;
+  onDecision: (id: string, request: DecisionRequest) => void;
 };
 
 export function MobileReconciliationList({ items, selectedId, busy, onSelect, onDecision }: MobileListProps) {
@@ -30,7 +30,7 @@ export function MobileReconciliationList({ items, selectedId, busy, onSelect, on
               <span className="mobile-status-text"><StatusIndicator status={item.status} /></span>
               {open ? <ChevronUp size={20} /> : <ChevronDown size={20} />}
             </button>
-            {open ? <EvidencePanel item={item} inline busy={busy} onDecision={(decision) => onDecision(item.id, decision)} /> : null}
+            {open ? <EvidencePanel item={item} inline busy={busy} onDecision={(request) => onDecision(item.id, request)} /> : null}
           </article>
         );
       })}

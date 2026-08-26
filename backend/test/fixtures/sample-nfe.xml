@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <nfeProc xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00">
   <NFe>
-    <infNFe Id="NFe35260812345678000199550010000001231000001234" versao="4.00">
+    <infNFe Id="NFe35260811222333000181550010000001231000001234" versao="4.00">
       <ide>
         <cUF>35</cUF>
         <natOp>VENDA</natOp>
@@ -11,6 +11,16 @@
         <dhEmi>2026-08-20T10:00:00-03:00</dhEmi>
         <tpNF>1</tpNF>
       </ide>
+      <emit>
+        <CNPJ>11222333000181</CNPJ>
+        <xNome>Fornecedor Exemplo Ltda</xNome>
+        <enderEmit><UF>SP</UF></enderEmit>
+      </emit>
+      <dest>
+        <CNPJ>45723174000110</CNPJ>
+        <xNome>Mercado Destino Ltda</xNome>
+        <enderDest><UF>MG</UF></enderDest>
+      </dest>
       <det nItem="1">
         <prod>
           <cProd>LEITE-01</cProd>

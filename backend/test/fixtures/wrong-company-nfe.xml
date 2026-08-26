@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<nfeProc xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00">
+  <NFe><infNFe Id="NFe35260899887766000105550010000001251000001236" versao="4.00">
+    <ide><dhEmi>2026-08-21T09:00:00-03:00</dhEmi><tpNF>1</tpNF></ide>
+    <emit><CNPJ>99887766000105</CNPJ><xNome>Outra Empresa Ltda</xNome><enderEmit><UF>SP</UF></enderEmit></emit>
+    <dest><CNPJ>45723174000110</CNPJ><xNome>Mercado Destino Ltda</xNome><enderDest><UF>MG</UF></enderDest></dest>
+    <det nItem="1"><prod><cProd>AGUA-01</cProd><xProd>Água mineral</xProd><NCM>22011000</NCM><CFOP>5102</CFOP></prod><imposto><PIS><PISAliq><CST>01</CST></PISAliq></PIS><COFINS><COFINSAliq><CST>01</CST></COFINSAliq></COFINS></imposto></det>
+  </infNFe></NFe>
+</nfeProc>

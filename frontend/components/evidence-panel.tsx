@@ -1,8 +1,10 @@
 "use client";
 
-import { AlertTriangle, CheckCircle2, X } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Save, X } from "lucide-react";
+import { useState } from "react";
+import { buildCorrectionRequest, type CorrectionDraft } from "@/lib/correction";
 import { formatNcm, formatPercent } from "@/lib/format";
-import type { AssessmentItem } from "@/lib/types";
+import type { AssessmentItem, DecisionRequest } from "@/lib/types";
 import { StatusIndicator } from "./status-indicator";
 
 const sourceLabel = {
@@ -19,8 +21,54 @@ type EvidencePanelProps = {
   inline?: boolean;
   busy?: boolean;
   onClose?: () => void;
-  onDecision: (decision: "CONFIRM" | "REJECT") => void;
+  onDecision: (request: DecisionRequest) => void;
 };
+
+function CorrectionEditor({ item, busy, onSave }: { item: AssessmentItem; busy: boolean; onSave: (request: DecisionRequest) => void }) {
+  const [draft, setDraft] = useState<CorrectionDraft>(() => ({
+    ncm: item.suggestedNcm ?? item.ncmXml,
+    pisCst: item.suggestedPisCst ?? item.pisCstXml ?? "",
+    cofinsCst: item.suggestedCofinsCst ?? item.cofinsCstXml ?? "",
+    hasSt: item.suggestedHasSt === null ? "" : item.suggestedHasSt ? "true" : "false",
+    note: "",
+  }));
+  const [error, setError] = useState("");
+
+  const update = (field: keyof CorrectionDraft, value: string) => {
+    setDraft((current) => ({ ...current, [field]: value }));
+    setError("");
+  };
+
+  return (
+    <section className="evidence-section correction-editor">
+      <h3>Corrigir classificação</h3>
+      <p>Altere os códigos e salve. A correção será validada nas tabelas vigentes e registrada na memória fiscal desta empresa.</p>
+      <div className="correction-grid">
+        <label><span>NCM correto</span><input aria-label="NCM correto" inputMode="numeric" value={draft.ncm} onChange={(event) => update("ncm", event.target.value)} placeholder="00000000" /></label>
+        <label><span>CST PIS</span><input aria-label="CST PIS correto" inputMode="numeric" maxLength={2} value={draft.pisCst} onChange={(event) => update("pisCst", event.target.value)} placeholder="00" /></label>
+        <label><span>CST COFINS</span><input aria-label="CST COFINS correto" inputMode="numeric" maxLength={2} value={draft.cofinsCst} onChange={(event) => update("cofinsCst", event.target.value)} placeholder="00" /></label>
+        <label><span>ICMS-ST</span><select aria-label="Incidência de ICMS-ST" value={draft.hasSt} onChange={(event) => update("hasSt", event.target.value)}><option value="">Não definido</option><option value="true">Sim</option><option value="false">Não</option></select></label>
+      </div>
+      <label className="correction-note"><span>Motivo da correção (opcional)</span><textarea value={draft.note} onChange={(event) => update("note", event.target.value)} rows={3} placeholder="Ex.: classificação conferida na documentação do produto" /></label>
+      {error ? <div className="correction-error" role="alert">{error}</div> : null}
+      <button
+        type="button"
+        className="primary-button correction-save"
+        disabled={busy}
+        onClick={() => {
+          const result = buildCorrectionRequest(draft);
+          if (!result.request) {
+            setError(result.error ?? "Revise os códigos informados.");
+            return;
+          }
+          onSave(result.request);
+        }}
+      >
+        <Save size={17} />Salvar correção
+      </button>
+    </section>
+  );
+}
 
 export function EvidencePanel({ item, inline = false, busy = false, onClose, onDecision }: EvidencePanelProps) {
   if (!item) return null;
@@ -49,6 +97,8 @@ export function EvidencePanel({ item, inline = false, busy = false, onClose, onD
           <div className="validated-note"><CheckCircle2 size={18} /><span>Regra já validada na memória fiscal</span></div>
         )}
       </section>
+
+      <CorrectionEditor key={item.id} item={item} busy={busy} onSave={onDecision} />
 
       <section className="evidence-section">
         <h3>Evidência oficial</h3>
@@ -80,8 +130,8 @@ export function EvidencePanel({ item, inline = false, busy = false, onClose, onD
       ) : null}
 
       <footer className="evidence-actions">
-        <button type="button" className="reject-button" disabled={busy} onClick={() => onDecision("REJECT")}>Rejeitar</button>
-        <button type="button" className="primary-button" disabled={busy || !canConfirm} onClick={() => onDecision("CONFIRM")}>
+        <button type="button" className="reject-button" disabled={busy} onClick={() => onDecision({ decision: "REJECT" })}>Rejeitar</button>
+        <button type="button" className="primary-button" disabled={busy || !canConfirm} onClick={() => onDecision({ decision: "CONFIRM" })}>
           {item.status === "REVIEW" ? "Confirmar classificação" : "Confirmar alteração"}
         </button>
       </footer>

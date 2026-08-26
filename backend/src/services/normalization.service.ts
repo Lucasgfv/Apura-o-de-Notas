@@ -18,6 +18,28 @@ export const formatNcm = (value: string): string => {
 
 export const isValidNcmFormat = (value: string): boolean => normalizeNcm(value).length === 8;
 
+export const normalizeCnpj = (value: string): string => value.replace(/\D/g, "");
+
+export const isValidCnpj = (value: string): boolean => {
+  const digits = normalizeCnpj(value);
+  if (digits.length !== 14 || /^(\d)\1{13}$/.test(digits)) return false;
+
+  const calculateDigit = (length: number): number => {
+    let factor = length - 7;
+    let sum = 0;
+    for (let index = 0; index < length; index += 1) {
+      sum += Number(digits[index]) * factor;
+      factor -= 1;
+      if (factor === 1) factor = 9;
+    }
+    const remainder = sum % 11;
+    return remainder < 2 ? 0 : 11 - remainder;
+  };
+
+  return calculateDigit(12) === Number(digits[12])
+    && calculateDigit(13) === Number(digits[13]);
+};
+
 const meaningfulTokens = (value: string): Set<string> => new Set(
   normalizeDescription(value)
     .split(" ")
@@ -35,4 +57,3 @@ export const tokenOverlap = (left: string, right: string): number => {
   }
   return intersection / Math.min(leftTokens.size, rightTokens.size);
 };
-

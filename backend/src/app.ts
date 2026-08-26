@@ -35,7 +35,7 @@ export async function createApp() {
 
     app.log.error(error);
     const message = error instanceof Error ? error.message : "Erro inesperado.";
-    const isClientError = /XML|arquivo|cliente|item|NCM|CST|confirmação/i.test(message);
+    const isClientError = /XML|arquivo|cliente|empresa|sessão|competência|CNPJ|item|NCM|CST|confirmação/i.test(message);
     return reply.status(isClientError ? 400 : 500).send({
       error: isClientError ? message : "Não foi possível concluir a solicitação.",
     });

@@ -50,7 +50,7 @@ export class AiAgentService {
     if (!this.client || items.length === 0) return [];
 
     const examples = await prisma.productMemory.findMany({
-      where: { OR: [{ clientId }, { clientId: null }], status: "VALIDATED" },
+      where: { clientId, status: "VALIDATED" },
       orderBy: { updatedAt: "desc" },
       take: 5,
       select: {
@@ -67,6 +67,8 @@ export class AiAgentService {
       store: false,
       instructions: [
         "Você auxilia um revisor fiscal brasileiro, mas não substitui fonte normativa nem aprovação humana.",
+        "A empresa analisada é optante do Simples Nacional.",
+        "Use somente a memória fiscal validada da própria empresa e mantenha todas as sugestões sujeitas à validação humana.",
         "Retorne somente sugestões no schema informado.",
         "O NCM deve ter exatamente oito dígitos. Não invente códigos fora da NCM.",
         "Se a incidência de ICMS-ST não puder ser determinada sem UF/CEST/operação, use null em hasSt.",

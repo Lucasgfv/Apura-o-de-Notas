@@ -14,6 +14,7 @@ enum TaxRegime {
 }
 
 enum PisCofinsRegime {
+  SIMPLES_NACIONAL
   CUMULATIVE
   NON_CUMULATIVE
   MIXED
@@ -70,7 +71,21 @@ model Client {
   createdAt        DateTime          @default(now())
   updatedAt        DateTime          @updatedAt
   productMemories  ProductMemory[]
+  sessions         AssessmentSession[]
   imports          NfeImport[]
+}
+
+model AssessmentSession {
+  id          String      @id @default(uuid()) @db.Uuid
+  clientId    String      @db.Uuid
+  client      Client      @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  competence  DateTime    @db.Date
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  imports     NfeImport[]
+
+  @@unique([clientId, competence])
+  @@index([clientId, updatedAt])
 }
 
 model NcmReference {
@@ -127,11 +142,15 @@ model ProductMemory {
 
 model NfeImport {
   id             String         @id @default(uuid()) @db.Uuid
+  sessionId      String         @db.Uuid
+  session        AssessmentSession @relation(fields: [sessionId], references: [id], onDelete: Restrict)
   clientId       String         @db.Uuid
   client         Client         @relation(fields: [clientId], references: [id], onDelete: Restrict)
   fileName       String
   sha256         String         @db.VarChar(64)
-  nfeKey         String?
+  nfeKey         String?        @db.VarChar(44)
+  issuerCnpj     String?        @db.VarChar(14)
+  recipientCnpj  String?        @db.VarChar(14)
   issueDate      DateTime?      @db.Date
   operationType  OperationType
   status         ImportStatus   @default(PROCESSING)
@@ -142,8 +161,9 @@ model NfeImport {
   items          AssessmentItem[]
 
   @@index([clientId, createdAt])
+  @@index([sessionId, createdAt])
   @@index([sha256])
-  @@index([nfeKey])
+  @@unique([clientId, nfeKey])
 }
 
 model AssessmentItem {

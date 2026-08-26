@@ -1,15 +1,19 @@
-import { DecisionType } from "@prisma/client";
-import type { FastifyInstance } from "fastify";
+import { DecisionType, PisCofinsRegime, TaxRegime } from "@prisma/client";
+import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { config } from "../config.js";
 import { prisma } from "../lib/prisma.js";
-import { AssessmentService } from "../services/assessment.service.js";
 import { DecisionService } from "../services/decision.service.js";
+import { isValidCnpj, normalizeCnpj } from "../services/normalization.service.js";
 import { ReferenceDataService } from "../services/reference-data.service.js";
+import { SessionService } from "../services/session.service.js";
+import { parseNfeXml } from "../services/xml-parser.service.js";
 
-const assessmentService = new AssessmentService();
 const decisionService = new DecisionService();
 const referenceData = new ReferenceDataService();
+const sessionService = new SessionService();
+
+const competenceSchema = z.string().regex(/^(?:19|20)\d{2}-(?:0[1-9]|1[0-2])$/, "Use a competência no formato AAAA-MM.");
 
 const decisionSchema = z.object({
   decision: z.nativeEnum(DecisionType),
@@ -19,6 +23,22 @@ const decisionSchema = z.object({
   cofinsCst: z.string().regex(/^\d{2}$/).optional(),
   hasSt: z.boolean().optional(),
 });
+
+const readXmlFiles = async (request: FastifyRequest) => {
+  const files: Array<{ fileName: string; buffer: Buffer }> = [];
+  for await (const part of request.parts()) {
+    if (part.type !== "file") continue;
+    if (!part.filename.toLowerCase().endsWith(".xml")) {
+      throw new Error(`Arquivo não suportado: ${part.filename}. Envie somente XML.`);
+    }
+    const buffer = await part.toBuffer();
+    if (part.file.truncated) throw new Error(`O arquivo ${part.filename} excede o limite permitido.`);
+    files.push({ fileName: part.filename, buffer });
+  }
+  if (!files.length) throw new Error("Selecione ao menos um XML de NF-e.");
+  if (files.length > config.MAX_XML_FILES) throw new Error(`O lote excede o limite de ${config.MAX_XML_FILES} arquivos.`);
+  return files;
+};
 
 export async function apiRoutes(app: FastifyInstance) {
   app.get("/health", async (_request, reply) => {
@@ -32,49 +52,108 @@ export async function apiRoutes(app: FastifyInstance) {
 
   app.get("/api/clients", async () => prisma.client.findMany({ orderBy: { legalName: "asc" } }));
 
-  app.get("/api/references/summary", async () => referenceData.summary());
-
-  app.get("/api/assessments/recent", async (request) => {
-    const query = z.object({ clientId: z.string().uuid() }).parse(request.query);
-    return assessmentService.recent(query.clientId);
-  });
-
-  app.post("/api/assessments/upload", async (request, reply) => {
-    const fields: Record<string, string> = {};
-    const files: Array<{ fileName: string; buffer: Buffer }> = [];
-
-    for await (const part of request.parts()) {
-      if (part.type === "file") {
-        if (!part.filename.toLowerCase().endsWith(".xml")) {
-          throw new Error(`Arquivo não suportado: ${part.filename}. Envie somente XML.`);
-        }
-        const buffer = await part.toBuffer();
-        if (part.file.truncated) throw new Error(`O arquivo ${part.filename} excede o limite permitido.`);
-        files.push({ fileName: part.filename, buffer });
-      } else {
-        fields[part.fieldname] = String(part.value);
-      }
-    }
-
-    if (!files.length) throw new Error("Selecione ao menos um XML de NF-e.");
-    if (files.length > config.MAX_XML_FILES) throw new Error(`O lote excede o limite de ${config.MAX_XML_FILES} arquivos.`);
-
-    let clientId = fields.clientId;
-    if (!clientId) {
-      clientId = (await prisma.client.findFirst({ select: { id: true } }))?.id;
-    }
-    if (!clientId) throw new Error("Nenhum cliente cadastrado para receber a apuração.");
-
-    const imports = [];
-    for (const file of files) {
-      imports.push(await assessmentService.processFile(clientId, file.fileName, file.buffer));
-    }
-
-    return reply.status(201).send({
-      imports,
-      items: imports.flatMap((entry) => entry.items),
+  app.get("/api/clients/:clientId/memory", async (request) => {
+    const params = z.object({ clientId: z.string().uuid() }).parse(request.params);
+    const client = await prisma.client.findUnique({ where: { id: params.clientId }, select: { id: true } });
+    if (!client) throw new Error("Empresa não encontrada para consultar a memória fiscal.");
+    return prisma.productMemory.findMany({
+      where: { clientId: params.clientId },
+      orderBy: [{ updatedAt: "desc" }, { normalizedDescription: "asc" }],
+      select: {
+        id: true,
+        normalizedDescription: true,
+        standardNcm: true,
+        standardPisCst: true,
+        standardCofinsCst: true,
+        hasSt: true,
+        source: true,
+        confidence: true,
+        updatedAt: true,
+      },
     });
   });
+
+  app.post("/api/clients/detect", async (request) => {
+    const files = await readXmlFiles(request);
+    if (files.length !== 1) throw new Error("Envie exatamente um XML para identificar a empresa.");
+    const file = files[0]!;
+    const parsed = parseNfeXml(file.buffer);
+    return {
+      fileName: file.fileName,
+      issuer: { ...parsed.issuer, validCnpj: parsed.issuer.cnpj ? isValidCnpj(parsed.issuer.cnpj) : false },
+      recipient: { ...parsed.recipient, validCnpj: parsed.recipient.cnpj ? isValidCnpj(parsed.recipient.cnpj) : false },
+      suggestedCompetence: parsed.competence,
+      nfeKey: parsed.key,
+    };
+  });
+
+  app.post("/api/clients", async (request, reply) => {
+    const input = z.object({
+      cnpj: z.string().min(1),
+      legalName: z.string().trim().min(2).max(200),
+      primaryState: z.string().trim().length(2).toUpperCase().optional().nullable(),
+    }).parse(request.body);
+    const cnpj = normalizeCnpj(input.cnpj);
+    if (!isValidCnpj(cnpj)) throw new Error("O CNPJ informado é inválido.");
+    const existing = await prisma.client.findUnique({ where: { cnpj } });
+    const client = await prisma.client.upsert({
+      where: { cnpj },
+      update: {
+        legalName: input.legalName,
+        primaryState: input.primaryState ?? null,
+        taxRegime: TaxRegime.SIMPLES_NACIONAL,
+        pisCofinsRegime: PisCofinsRegime.SIMPLES_NACIONAL,
+      },
+      create: {
+        cnpj,
+        legalName: input.legalName,
+        primaryState: input.primaryState ?? null,
+        taxRegime: TaxRegime.SIMPLES_NACIONAL,
+        pisCofinsRegime: PisCofinsRegime.SIMPLES_NACIONAL,
+      },
+    });
+    return reply.status(existing ? 200 : 201).send(client);
+  });
+
+  app.get("/api/sessions", async () => sessionService.list());
+
+  app.post("/api/sessions", async (request, reply) => {
+    const input = z.object({ clientId: z.string().uuid(), competence: competenceSchema }).parse(request.body);
+    const session = await sessionService.createOrOpen(input.clientId, input.competence);
+    return reply.status(201).send(session);
+  });
+
+  app.get("/api/sessions/:sessionId", async (request) => {
+    const params = z.object({ sessionId: z.string().uuid() }).parse(request.params);
+    return sessionService.get(params.sessionId);
+  });
+
+  app.post("/api/sessions/:sessionId/imports", async (request, reply) => {
+    const params = z.object({ sessionId: z.string().uuid() }).parse(request.params);
+    const files = await readXmlFiles(request);
+    const result = await sessionService.importBatch(params.sessionId, files);
+    return reply.status(201).send(result);
+  });
+
+  app.get("/api/references/summary", async () => referenceData.summary());
+
+  app.get("/api/references/ncm", async (request) => {
+    const query = z.object({
+      code: z.string().min(1),
+      at: z.string().date().optional(),
+    }).parse(request.query);
+    const reference = await referenceData.findValidNcm(query.code, query.at ? new Date(`${query.at}T12:00:00.000Z`) : new Date());
+    return { reference };
+  });
+
+  app.get("/api/settings", async () => ({
+    taxRegime: "SIMPLES_NACIONAL",
+    aiEnabled: config.AI_ENABLED,
+    aiModel: config.OPENAI_MODEL,
+    maxXmlFiles: config.MAX_XML_FILES,
+    maxXmlSizeMb: config.MAX_XML_SIZE_MB,
+    humanValidationRequired: true,
+  }));
 
   app.post("/api/items/:itemId/decision", async (request) => {
     const params = z.object({ itemId: z.string().uuid() }).parse(request.params);
@@ -82,4 +161,3 @@ export async function apiRoutes(app: FastifyInstance) {
     return decisionService.apply(params.itemId, input);
   });
 }
-

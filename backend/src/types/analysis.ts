@@ -12,10 +12,20 @@ export type ParsedNfeItem = {
   icmsCst: string | null;
 };
 
+export type NfeParty = {
+  cnpj: string | null;
+  legalName: string | null;
+  state: string | null;
+};
+
 export type ParsedNfe = {
   key: string | null;
   issueDate: Date | null;
-  operationType: OperationType;
+  issueDateRaw: string | null;
+  competence: string | null;
+  declaredOperationType: OperationType;
+  issuer: NfeParty;
+  recipient: NfeParty;
   items: ParsedNfeItem[];
 };
 
@@ -34,7 +44,7 @@ export type Evidence = {
     id: string;
     normalizedDescription: string;
     similarity: number;
-    scope: "CLIENT" | "GLOBAL";
+    scope: "CLIENT";
   };
   ai?: {
     model: string;
@@ -80,4 +90,3 @@ export type AssessmentItemDto = {
   divergenceReason: string | null;
   evidence: Evidence;
 };
-

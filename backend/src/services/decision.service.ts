@@ -21,12 +21,14 @@ export class DecisionService {
 
       const beforeData = {
         status: item.status,
+        source: item.source,
         ncmXml: item.ncmXml,
         pisCstXml: item.pisCstXml,
         cofinsCstXml: item.cofinsCstXml,
         suggestedNcm: item.suggestedNcm,
         suggestedPisCst: item.suggestedPisCst,
         suggestedCofinsCst: item.suggestedCofinsCst,
+        suggestedHasSt: item.suggestedHasSt,
       };
 
       if (input.decision === DecisionType.REJECT) {
@@ -57,7 +59,6 @@ export class DecisionService {
       const [ncmReference, pisReference, cofinsReference] = await Promise.all([
         transaction.ncmReference.findFirst({
           where: { code: standardNcm, validFrom: { lte: referenceDate }, validTo: { gte: referenceDate } },
-          select: { code: true },
         }),
         transaction.cstReference.findFirst({
           where: {
@@ -82,6 +83,29 @@ export class DecisionService {
         throw new Error("A classificação não pode ser confirmada porque NCM ou CST não estão vigentes na base de referência.");
       }
 
+      const previousEvidence = item.evidence && typeof item.evidence === "object" && !Array.isArray(item.evidence)
+        ? item.evidence as Prisma.JsonObject
+        : {};
+      const previousWarnings = Array.isArray(previousEvidence.warnings)
+        ? previousEvidence.warnings.filter((warning): warning is string => typeof warning === "string")
+        : [];
+      const manualEvidence = {
+        ...previousEvidence,
+        officialNcm: {
+          code: ncmReference.code,
+          formattedCode: ncmReference.formattedCode,
+          description: ncmReference.description,
+          fullDescription: ncmReference.fullDescription,
+          validFrom: ncmReference.validFrom.toISOString().slice(0, 10),
+          validTo: ncmReference.validTo.toISOString().slice(0, 10),
+          legalAct: `${ncmReference.legalActType} nº ${ncmReference.legalActNumber}/${ncmReference.legalActYear ?? ""}`,
+          sourceVersion: ncmReference.sourceVersion,
+        },
+        warnings: input.decision === DecisionType.EDIT
+          ? previousWarnings.filter((warning) => !/NCM|CST|classificação manual/i.test(warning))
+          : previousWarnings,
+      };
+
       const updated = await transaction.assessmentItem.update({
         where: { id: itemId },
         data: {
@@ -91,6 +115,11 @@ export class DecisionService {
           suggestedHasSt: input.hasSt ?? item.suggestedHasSt,
           status: ItemStatus.MANUAL_ADJUSTED,
           source: SuggestionSource.MANUAL,
+          confidence: 1,
+          divergenceReason: input.note?.trim() || (input.decision === DecisionType.EDIT
+            ? "Classificação corrigida manualmente pelo usuário."
+            : "Classificação confirmada pelo usuário."),
+          evidence: manualEvidence as Prisma.InputJsonValue,
         },
       });
 
@@ -131,6 +160,7 @@ export class DecisionService {
             standardNcm,
             standardPisCst,
             standardCofinsCst,
+            hasSt: input.hasSt ?? item.suggestedHasSt ?? false,
           },
           note: input.note,
         },

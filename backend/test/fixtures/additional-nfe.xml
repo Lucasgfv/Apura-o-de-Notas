@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<nfeProc xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00">
+  <NFe><infNFe Id="NFe35260811222333000181550010000001261000001237" versao="4.00">
+    <ide><dhEmi>2026-08-21T10:30:00-03:00</dhEmi><tpNF>1</tpNF></ide>
+    <emit><CNPJ>11222333000181</CNPJ><xNome>Fornecedor Exemplo Ltda</xNome><enderEmit><UF>SP</UF></enderEmit></emit>
+    <dest><CNPJ>45723174000110</CNPJ><xNome>Mercado Destino Ltda</xNome><enderDest><UF>MG</UF></enderDest></dest>
+    <det nItem="1"><prod><cProd>OLEO-01</cProd><xProd>Óleo de soja refinado</xProd><NCM>15079090</NCM><CFOP>5102</CFOP></prod><imposto><PIS><PISAliq><CST>01</CST></PISAliq></PIS><COFINS><COFINSAliq><CST>01</CST></COFINSAliq></COFINS></imposto></det>
+  </infNFe></NFe>
+</nfeProc>

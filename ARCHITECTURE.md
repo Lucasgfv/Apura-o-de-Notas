@@ -4,18 +4,31 @@
 
 O sistema reduz trabalho repetitivo na revisão fiscal de produtos, mas mantém o contador no controle da decisão. NCM, PIS/COFINS e ICMS-ST dependem de contexto normativo e operacional; por isso, uma resposta automática nunca é gravada na memória sem confirmação explícita.
 
-O MVP assume NF-e modelo 55, múltiplos clientes no mesmo escritório e execução local. O estado de ICMS-ST pode permanecer indeterminado quando UF, CEST ou natureza da operação não forem suficientes.
+O MVP assume NF-e modelo 55, empresas optantes do Simples Nacional, múltiplos clientes no mesmo escritório e execução local. O estado de ICMS-ST pode permanecer indeterminado quando UF, CEST ou natureza da operação não forem suficientes.
 
 ## Fluxo atual
 
 ```text
-XMLs NF-e
+Empresa + competência
    │
    ▼
-Parser seguro ──► itens normalizados
+Sessão única e persistente
    │
    ▼
-Memória do cliente
+XMLs NF-e ──► parser seguro
+   │               │
+   │               └─► emitente, destinatário, chave e mês literal
+   ▼
+Validação por arquivo
+   ├─ empresa/mês incompatível ──► recusado
+   ├─ chave já importada ────────► duplicado
+   └─ válido ────────────────────► transação própria
+   │
+   ▼
+Itens normalizados + direção relativa
+   │
+   ▼
+Memória exclusiva da empresa
    ├─ correspondência exata
    └─ pg_trgm >= 90%
    │ sem correspondência
@@ -30,8 +43,8 @@ Pós-validação local NCM/CST
    │
    ▼
 Dashboard + evidências + decisão humana
-   │ confirmação
-   └─► memória fiscal + trilha de auditoria
+   ├─ confirmação/edição válida ──► memória fiscal + trilha de auditoria
+   └─ rejeição ──────────────────► trilha de auditoria
 ```
 
 ## Componentes
@@ -39,8 +52,10 @@ Dashboard + evidências + decisão humana
 ### Backend
 
 - **Fastify**: CORS, multipart e endpoints HTTP.
-- **`xml-parser.service.ts`**: extrai `<det>`, produto, NCM, CFOP, CEST, PIS, COFINS e ICMS/CSOSN.
-- **`matcher.service.ts`**: nível 1 exato e nível 2 fuzzy por cliente, com fallback global preparado.
+- **`xml-parser.service.ts`**: extrai emitente, destinatário, chave, data/mês literal, `<det>`, produto, NCM, CFOP, CEST, PIS, COFINS e ICMS/CSOSN.
+- **`session.service.ts`**: cria/reabre sessões, valida empresa e competência, separa rejeições/duplicidades e classifica entrada ou saída relativamente à empresa.
+- **`assessment.service.ts`**: analisa e persiste cada arquivo válido em uma transação independente.
+- **`matcher.service.ts`**: nível 1 exato e nível 2 fuzzy somente na memória da empresa da sessão.
 - **`reference-data.service.ts`**: vigência de NCM/CST e busca textual indexada.
 - **`analysis.service.ts`**: orquestra referências, memória, alertas e IA.
 - **`ai-agent.service.ts`**: lote de inéditos, cinco exemplos recentes, Structured Outputs e `store: false`.
@@ -50,18 +65,29 @@ Dashboard + evidências + decisão humana
 ### Frontend
 
 - **Next.js App Router**: shell e rota principal;
-- **TanStack Query**: leitura, upload e decisões;
+- **TanStack Query**: clientes, sessões, lotes e decisões;
+- tela inicial para nova sessão, reabertura e cadastro confirmado por XML;
+- seletor funcional com empresa, CNPJ, competência e Simples Nacional;
+- resumo do lote com arquivos processados, recusados e duplicados;
 - componentes distintos para tabela desktop e lista expansível móvel;
 - estados de correto, divergente, NCM inválido, revisão, ajuste e rejeição;
+- editor de NCM, CST de PIS/COFINS e ICMS-ST com validação imediata e justificativa opcional;
+- módulos funcionais de Apurações, Memória Fiscal, Referências, Configurações e Ajuda, também acessíveis pelo menu móvel;
 - exportação CSV feita no navegador.
 
 ## Integridade e segurança
 
 - arquivos não XML, lotes excessivos e XMLs com entidades são rejeitados;
+- CNPJs são normalizados e validados pelos dígitos verificadores;
+- a empresa selecionada precisa constar como emitente ou destinatário;
+- a competência usa o mês literal de `dhEmi`/`dEmi`, sem deslocamento de fuso horário;
+- a restrição única `clientId + competence` impede sessões concorrentes duplicadas;
+- a restrição única `clientId + nfeKey` impede reprocessamento concorrente para a mesma empresa;
+- arquivos rejeitados não criam itens e não alimentam a memória fiscal;
 - NCM precisa ter oito dígitos e estar vigente na data de emissão;
 - CST de PIS/COFINS precisa constar na referência e respeitar a vigência disponível;
 - sugestão textual oficial exige score mínimo de 35%; abaixo disso a confirmação fica bloqueada;
-- fuzzy da memória exige 90% e prioriza o histórico do cliente;
+- fuzzy da memória exige 90% e nunca consulta o histórico de outra empresa;
 - a IA não recebe chave pelo frontend, não grava respostas na OpenAI e não pode contornar a pós-validação local;
 - decisões e dados anteriores/posteriores ficam auditados;
 - `sha256` do XML é registrado para rastreabilidade.
@@ -84,7 +110,7 @@ Separar filas `parse`, `match`, `ai` e `persist` evita que lentidão externa con
 
 - rate limit por escritório e por rota de IA;
 - cache Redis de NCM/CST vigentes e descrições recentemente resolvidas;
-- hash do arquivo + chave da NF-e para detectar reprocessamento e oferecer idempotência;
+- hash do arquivo para rastreabilidade e chave da NF-e por empresa para idempotência;
 - limite de concorrência e orçamento diário de tokens por cliente;
 - métricas de taxa de match local, taxa de aprovação, latência, tokens e divergências por fonte;
 - circuit breaker para OpenAI: em indisponibilidade, manter itens como revisão manual;
@@ -104,8 +130,8 @@ O embedding encontra candidatos; ele não comprova enquadramento fiscal. A refer
 
 ## Próximas etapas recomendadas
 
-1. cadastro completo de clientes, regime, UF e regras por operação;
-2. tela editável para classificação manual quando não há sugestão confiável;
+1. edição cadastral das empresas e regras estaduais por operação;
+2. regras estaduais e assistentes de classificação por tipo de operação;
 3. autenticação e isolamento por escritório;
 4. filas e armazenamento de arquivos fora do processo HTTP;
 5. testes com corpus anonimizado de NF-e e matriz de regressão fiscal;

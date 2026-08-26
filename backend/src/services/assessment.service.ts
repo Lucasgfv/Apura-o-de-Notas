@@ -1,13 +1,12 @@
 import { createHash } from "node:crypto";
-import { ImportStatus, Prisma, type NfeImport } from "@prisma/client";
+import { ImportStatus, Prisma, type AssessmentItem, type NfeImport, type OperationType } from "@prisma/client";
 import { prisma } from "../lib/prisma.js";
-import type { AssessmentItemDto, Evidence } from "../types/analysis.js";
+import type { AssessmentItemDto, Evidence, ParsedNfe } from "../types/analysis.js";
 import { AnalysisService } from "./analysis.service.js";
-import { parseNfeXml } from "./xml-parser.service.js";
 
 const analysisService = new AnalysisService();
 
-const toDto = (row: Awaited<ReturnType<typeof prisma.assessmentItem.create>>, operationType: NfeImport["operationType"]): AssessmentItemDto => ({
+export const toAssessmentItemDto = (row: AssessmentItem, operationType: NfeImport["operationType"]): AssessmentItemDto => ({
   id: row.id,
   importId: row.importId,
   itemNumber: row.itemNumber,
@@ -32,26 +31,36 @@ const toDto = (row: Awaited<ReturnType<typeof prisma.assessmentItem.create>>, op
 });
 
 export class AssessmentService {
-  async processFile(clientId: string, fileName: string, buffer: Buffer) {
-    const parsed = parseNfeXml(buffer);
+  async processParsedFile(input: {
+    sessionId: string;
+    clientId: string;
+    fileName: string;
+    buffer: Buffer;
+    parsed: ParsedNfe;
+    operationType: OperationType;
+  }) {
+    const { sessionId, clientId, fileName, buffer, parsed, operationType } = input;
     const sha256 = createHash("sha256").update(buffer).digest("hex");
-    const importRow = await prisma.nfeImport.create({
-      data: {
-        clientId,
-        fileName,
-        sha256,
-        nfeKey: parsed.key,
-        issueDate: parsed.issueDate,
-        operationType: parsed.operationType,
-        status: ImportStatus.PROCESSING,
-      },
-    });
+    const analyzed = await analysisService.analyze(clientId, parsed.items, parsed.issueDate);
 
-    try {
-      const analyzed = await analysisService.analyze(clientId, parsed.items, parsed.issueDate);
+    return prisma.$transaction(async (transaction) => {
+      const importRow = await transaction.nfeImport.create({
+        data: {
+          sessionId,
+          clientId,
+          fileName,
+          sha256,
+          nfeKey: parsed.key,
+          issuerCnpj: parsed.issuer.cnpj,
+          recipientCnpj: parsed.recipient.cnpj,
+          issueDate: parsed.issueDate,
+          operationType,
+          status: ImportStatus.PROCESSING,
+        },
+      });
       const created = [];
       for (const item of analyzed) {
-        const row = await prisma.assessmentItem.create({
+        const row = await transaction.assessmentItem.create({
           data: {
             importId: importRow.id,
             itemNumber: item.itemNumber,
@@ -78,7 +87,7 @@ export class AssessmentService {
         created.push(row);
 
         if (item.evidence.ai) {
-          await prisma.aiAudit.create({
+          await transaction.aiAudit.create({
             data: {
               itemId: row.id,
               model: item.evidence.ai.model,
@@ -90,9 +99,13 @@ export class AssessmentService {
         }
       }
 
-      await prisma.nfeImport.update({
+      await transaction.nfeImport.update({
         where: { id: importRow.id },
         data: { status: ImportStatus.COMPLETED, itemCount: created.length },
+      });
+      await transaction.assessmentSession.update({
+        where: { id: sessionId },
+        data: { updatedAt: new Date() },
       });
 
       return {
@@ -100,29 +113,9 @@ export class AssessmentService {
         fileName,
         nfeKey: parsed.key,
         issueDate: parsed.issueDate?.toISOString() ?? null,
-        operationType: parsed.operationType,
-        items: created.map((row) => toDto(row, parsed.operationType)),
+        operationType,
+        items: created.map((row) => toAssessmentItemDto(row, operationType)),
       };
-    } catch (error) {
-      await prisma.nfeImport.update({
-        where: { id: importRow.id },
-        data: {
-          status: ImportStatus.FAILED,
-          errorMessage: error instanceof Error ? error.message : "Falha desconhecida",
-        },
-      });
-      throw error;
-    }
-  }
-
-  async recent(clientId: string): Promise<AssessmentItemDto[]> {
-    const rows = await prisma.assessmentItem.findMany({
-      where: { import: { clientId } },
-      include: { import: { select: { operationType: true } } },
-      orderBy: { createdAt: "desc" },
-      take: 200,
     });
-    return rows.map(({ import: parent, ...row }) => toDto(row, parent.operationType));
   }
 }
-

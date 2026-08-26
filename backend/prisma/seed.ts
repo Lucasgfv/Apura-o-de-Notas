@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { PrismaClient, ContributionType, PisCofinsRegime, SuggestionSource, TaxRegime } from "@prisma/client";
+import { PrismaClient, ContributionType } from "@prisma/client";
 
 const prisma = new PrismaClient();
 const referenceDir = new URL("./reference-data/", import.meta.url);
@@ -80,43 +80,6 @@ async function main() {
     })),
     skipDuplicates: true,
   });
-
-  const client = await prisma.client.upsert({
-    where: { cnpj: "12345678000190" },
-    update: {},
-    create: {
-      cnpj: "12345678000190",
-      legalName: "Mercado Central",
-      taxRegime: TaxRegime.LUCRO_PRESUMIDO,
-      pisCofinsRegime: PisCofinsRegime.CUMULATIVE,
-      primaryState: null,
-    },
-  });
-
-  const memories = [
-    ["LEITE UHT", "04012010", "98", "49", false],
-    ["OLEO DE SOJA", "15079090", "98", "49", false],
-    ["CAFE", "09012100", "98", "49", false],
-    ["AGUA MINERAL", "22011000", "98", "06", false],
-    ["REFRIGERANTES", "22021000", "98", "04", false],
-    ["CERVEJA", "22030000", "98", "04", false],
-  ] as const;
-
-  for (const [normalizedDescription, standardNcm, standardPisCst, standardCofinsCst, hasSt] of memories) {
-    await prisma.productMemory.upsert({
-      where: { clientId_normalizedDescription: { clientId: client.id, normalizedDescription } },
-      update: {},
-      create: {
-        clientId: client.id,
-        normalizedDescription,
-        standardNcm,
-        standardPisCst,
-        standardCofinsCst,
-        hasSt,
-        source: SuggestionSource.MANUAL,
-      },
-    });
-  }
 
   console.log(`Seed concluído: ${ncmRows.length} NCMs, ${cstRows.length} CSTs.`);
 }

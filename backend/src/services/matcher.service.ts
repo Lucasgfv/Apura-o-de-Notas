@@ -4,7 +4,7 @@ import { normalizeDescription } from "./normalization.service.js";
 
 export type MemoryMatch = ProductMemory & {
   similarity: number;
-  scope: "CLIENT" | "GLOBAL";
+  scope: "CLIENT";
 };
 
 export class MatcherService {
@@ -15,22 +15,16 @@ export class MatcherService {
     });
     if (clientMatch) return { ...clientMatch, similarity: 1, scope: "CLIENT" };
 
-    const globalMatch = await prisma.productMemory.findFirst({
-      where: { clientId: null, normalizedDescription: normalized },
-    });
-    if (globalMatch) return { ...globalMatch, similarity: 1, scope: "GLOBAL" };
-
     const rows = await prisma.$queryRaw<Array<ProductMemory & { similarity: number }>>(Prisma.sql`
       SELECT *, similarity("normalizedDescription", ${normalized})::float8 AS similarity
       FROM "ProductMemory"
-      WHERE ("clientId" = CAST(${clientId} AS uuid) OR "clientId" IS NULL)
+      WHERE "clientId" = CAST(${clientId} AS uuid)
         AND similarity("normalizedDescription", ${normalized}) >= 0.90
-      ORDER BY ("clientId" IS NOT NULL) DESC, similarity DESC
+      ORDER BY similarity DESC
       LIMIT 1
     `);
     const fuzzy = rows[0];
     if (!fuzzy) return null;
-    return { ...fuzzy, scope: fuzzy.clientId ? "CLIENT" : "GLOBAL" };
+    return { ...fuzzy, scope: "CLIENT" };
   }
 }
-

@@ -1,6 +1,7 @@
 import { OperationType } from "@prisma/client";
 import { XMLParser } from "fast-xml-parser";
-import type { ParsedNfe, ParsedNfeItem } from "../types/analysis.js";
+import type { NfeParty, ParsedNfe, ParsedNfeItem } from "../types/analysis.js";
+import { normalizeCnpj } from "./normalization.service.js";
 
 const parser = new XMLParser({
   ignoreAttributes: false,
@@ -31,6 +32,17 @@ const decodeXml = (buffer: Buffer): string => {
   return buffer.toString("utf8");
 };
 
+const parseParty = (value: unknown, addressKey: "enderEmit" | "enderDest"): NfeParty => {
+  const party = (value ?? {}) as Record<string, unknown>;
+  const address = (party[addressKey] ?? {}) as Record<string, unknown>;
+  const rawCnpj = textValue(party.CNPJ);
+  return {
+    cnpj: rawCnpj ? normalizeCnpj(rawCnpj) : null,
+    legalName: textValue(party.xNome),
+    state: textValue(address.UF),
+  };
+};
+
 export const parseNfeXml = (buffer: Buffer): ParsedNfe => {
   const xml = decodeXml(buffer);
   if (/<!DOCTYPE|<!ENTITY/i.test(xml)) {
@@ -44,6 +56,8 @@ export const parseNfeXml = (buffer: Buffer): ParsedNfe => {
   if (!info) throw new Error("O arquivo não contém uma NF-e válida.");
 
   const ide = (info.ide ?? {}) as Record<string, unknown>;
+  const issuer = parseParty(info.emit, "enderEmit");
+  const recipient = parseParty(info.dest, "enderDest");
   const rawDetails = Array.isArray(info.det) ? info.det : [info.det];
   const items: ParsedNfeItem[] = rawDetails.filter(Boolean).map((detailValue, index) => {
     const detail = detailValue as Record<string, unknown>;
@@ -69,11 +83,21 @@ export const parseNfeXml = (buffer: Buffer): ParsedNfe => {
   const rawId = textValue(info["@_Id"]);
   const rawDate = textValue(ide.dhEmi ?? ide.dEmi);
   const parsedDate = rawDate ? new Date(rawDate) : null;
+  const rawCompetence = rawDate?.match(/^(\d{4})-(\d{2})/)?.slice(1).join("-") ?? null;
+  const protocol = (nfeProc?.protNFe ?? {}) as Record<string, unknown>;
+  const protocolInfo = (protocol.infProt ?? {}) as Record<string, unknown>;
+  const key = rawId?.replace(/^NFe/, "") ?? textValue(protocolInfo.chNFe);
 
   return {
-    key: rawId?.replace(/^NFe/, "") ?? null,
+    key,
     issueDate: parsedDate && !Number.isNaN(parsedDate.getTime()) ? parsedDate : null,
-    operationType: textValue(ide.tpNF) === "0" ? OperationType.ENTRY : OperationType.EXIT,
+    issueDateRaw: rawDate,
+    competence: rawCompetence && /^(?:19|20)\d{2}-(?:0[1-9]|1[0-2])$/.test(rawCompetence)
+      ? rawCompetence
+      : null,
+    declaredOperationType: textValue(ide.tpNF) === "0" ? OperationType.ENTRY : OperationType.EXIT,
+    issuer,
+    recipient,
     items,
   };
 };
